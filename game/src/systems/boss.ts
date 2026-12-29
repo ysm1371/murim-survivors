@@ -95,7 +95,7 @@ export function spawnBoss(s: Battle, tier = 0) {
   safePlay(f, B.key);
   shield(s, f);
   s.boss = f;
-  s.setSpeed(1);
+  if (tier === 0) s.setSpeed(1);
   s.bossWarn = 0;
   s.events.emit('boss-cutin', { key: B.key, name, line: B.line ?? '', stage: s.stage, tier });
   sfx('boss');

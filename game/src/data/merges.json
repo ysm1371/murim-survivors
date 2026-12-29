@@ -135,7 +135,7 @@
   "desc": "X자 교차 혈참 → 직선 연쇄 혈구 폭발 · 출혈 · 적중 시 흡혈",
   "damage": 68,
   "cooldown": 2.5,
-  "range": 360,
+  "range": 400,
   "count": 3,
   "max": 6,
   "countName": "혈폭",
