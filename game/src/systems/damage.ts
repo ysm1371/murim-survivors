@@ -32,6 +32,8 @@ export function fx(s: Battle, name: FxName, x: number, y: number, life = 0) {
 /** quiet: 지속 피해(점멸·타격 이펙트 없음). canCrit은 따로 지정 가능 */
 export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = false, canCrit = !quiet) {
   if (!f.active || s.over) return;
+  // 보스 등장 무적 (windCrit 소모보다 먼저 차단)
+  if (f === s.boss && (f.getData('invulnUntil') ?? 0) > s.time_) return;
   const prop = f.getData('prop');
   const sure = canCrit && !prop && s.windCrit;
   if (sure) s.windCrit = false;
@@ -40,7 +42,11 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
   const frost = f.getData('chill') > 0 ? 1 + Math.min(0.3, s.passive('frost_heart') * 2) : 1;
   // 중독 취약: 맹독에 걸린 적은 모든 피해 +15%
   const venom = !prop && (f.getData('poisonTill') ?? 0) > s.time_ ? 1.15 : 1;
-  const dmg = Math.round(amount * venom * frost * (orb && s.buff > 0 ? 1 + orb.dmg : 1) * s.stats.dmg * (s.mastery[src]?.dmg ?? 1) * (crit ? D.player.critMult + (s.stats.critDmg ?? 0) + s.passive('inner_eye') * 2.4 : 1));
+  // 보스 전용 방어력 (일반·엘리트 몹은 0)
+  const bossDef = f === s.boss ? Math.max(0, (f.getData('def') ?? 0) - (s.stats.armorPen ?? 0)) : 0;
+  const raw = amount * venom * frost * (orb && s.buff > 0 ? 1 + orb.dmg : 1) * s.stats.dmg * (s.mastery[src]?.dmg ?? 1) * (crit ? D.player.critMult + (s.stats.critDmg ?? 0) + s.passive('inner_eye') * 2.4 : 1);
+  // 최소 피해 1은 보스에게만 보장 (그 외는 기존 반올림 그대로)
+  const dmg = f === s.boss ? Math.max(1, Math.round(raw * (1 - bossDef))) : Math.round(raw);
   const hp = f.getData('hp');
   if (prop) {
     react(s, f);

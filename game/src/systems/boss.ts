@@ -25,6 +25,7 @@ import type { Sprite } from '../scenes/Battle';
 export type { Mark } from './telegraph';
 export interface BossCfg {
   key: string; name: string; line?: string; hp: number; speed: number; damage: number; sizeMult: number; telegraph: number; interval: number; patterns: string[];
+  def?: number;
   leap?: { radius: number; damage: number }; summon?: { count: number; radius: number; type: string; extraType?: string; extraCount?: number };
   ring?: { count: number; speed: number; damage: number }; fan?: { radius: number; arc: number; damage: number };
   dash?: { count: number; length: number; width: number; time: number; damage: number }; cross?: { length: number; width: number; damage: number };
@@ -75,6 +76,8 @@ export function spawnBoss(s: Battle, tier = 0) {
   // base.atk에는 수라 1.8배가 들어 있어 제거한 뒤 보스 배율을 적용
   const hp = B.hp * st.boss.hp * X.hp * (mode.sura ? X.suraHp : 1) * (1 + E.hp * tier) * Math.pow(X.endlessHp, tier),
     atk = base.atk / (mode.sura ? 1.8 : 1) * st.boss.atk * X.atk * (mode.sura ? X.suraAtk : 1) * (1 + E.atk * tier) * Math.pow(X.endlessAtk, tier), spd = base.speed * st.speedMult * Math.min(E.speedMax, 1 + E.speed * tier);
+  // 보스 전용 받는 피해 감소 (수라는 추가, 상한 적용)
+  const def = Math.min(X.defCap ?? 0.75, (B.def ?? 0) + (mode.sura ? (X.suraDef ?? 0.08) : 0));
   const name = tier ? `강화 · ${B.name}` : B.name;
   // 훈련장의 보스 시험 소환은 허수아비를 지우지 않음
   if (tier === 0 && !s.training) clearArena(s);
@@ -87,13 +90,35 @@ export function spawnBoss(s: Battle, tier = 0) {
   f.setData('baseTint', tier ? 0xffb0b0 : 0);
   s.foes.add(f);
   f.setData({ type: 'boss', boss: true, tier, name, atk, hp, maxHp: hp, speed: B.speed * spd, damage: B.damage * atk, rx: 28, ry: 36,
-    kb: 0, burn: 0, burnDps: 0, burnTick: 0, burnSrc: '', bladeT: 0, casting: false, next: 2, pattern: 0, move: null, spawnedAt: s.time_ });
+    kb: 0, burn: 0, burnDps: 0, burnTick: 0, burnSrc: '', bladeT: 0, casting: false, next: 2, pattern: 0, move: null, spawnedAt: s.time_,
+    def, invulnUntil: s.time_ + 2.2 });
   safePlay(f, B.key);
+  shield(s, f);
   s.boss = f;
   s.setSpeed(1);
   s.bossWarn = 0;
   s.events.emit('boss-cutin', { key: B.key, name, line: B.line ?? '', stage: s.stage, tier });
   sfx('boss');
+}
+
+/** 보스 등장 무적 보호막: 무적이 끝나면 페이드 아웃, 보스 파괴·씬 종료 시 즉시 정리 */
+function shield(s: Battle, b: Sprite) {
+  const o = s.add.ellipse(b.x, b.y, 76, 76, 0xffd86b, 0.14).setStrokeStyle(2.5, 0xffe28a, 0.85).setDepth(4.7);
+  const off = () => {
+    s.events.off('update', follow);
+    s.events.off('shutdown', clear);
+    b.off('destroy', clear);
+  };
+  const clear = () => { off(); s.tweens.killTweensOf(o); o.destroy(); };
+  const follow = () => {
+    o.setPosition(b.x, b.y);
+    if (s.time_ < b.getData('invulnUntil')) return;
+    off();
+    s.tweens.add({ targets: o, alpha: 0, duration: 220, onComplete: () => o.destroy() });
+  };
+  s.events.on('update', follow);
+  s.events.once('shutdown', clear);
+  b.once('destroy', clear);
 }
 
 function mark(s: Battle, m: Partial<Mark> & { x: number; y: number; r: number }) {
