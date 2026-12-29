@@ -1,0 +1,109 @@
+name: migrate
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: apply-patch
+  queue: max
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      new_sha: ${{ steps.push.outputs.new_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Precheck
+        env:
+          ZIP_SHA256: c15ce73d8cb69f62145317f4a02d594d30d90c79a7cd6aeece216af08583da3f
+        run: |
+          fail() {
+            { echo "## ❌ 전개 중단: $1"; echo "루트의 .md 파일:"; ls -1 -- *.md | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "$1"
+            exit 1
+          }
+          [ ! -e game ] || fail "game/ 폴더가 이미 있습니다."
+          [ ! -e docs/archive ] || fail "docs/archive/ 폴더가 이미 있습니다."
+          [ -f murim-survivors.zip ] || fail "murim-survivors.zip이 없습니다."
+          echo "$ZIP_SHA256  murim-survivors.zip" | sha256sum -c - || fail "ZIP의 SHA-256이 다릅니다."
+          for f in 'GPT 참고용 에셋·도트 프롬프트 가이드.md' \
+                   '무림생존록 개발 실행 기획서 v2.1 (총괄 확정판).md' \
+                   '무림생존록 세계관 및 시스템 마스터 기획서.md' \
+                   '클로드 코드 기반 개발 지시서.md'; do
+            [ -f "$f" ] || fail "루트에 파일이 없습니다: $f"
+          done
+
+      - name: Extract and reorganize
+        run: |
+          unzip -q murim-survivors.zip -x 'game/.github/*'
+          git rm -q murim-survivors.zip
+          cd game/public/assets/custom
+          rm skill_blood_saber.png skill_chasing_needle.png skill_cyclone_kick.png \
+             skill_frost_heart.png skill_glacial_spear.png skill_yinyang_sword.png \
+             merge_blood_sea.png merge_ice_dragon.png merge_sky_kick.png merge_venom_rain.png
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p docs/archive patches
+          for f in plan_v2.0.md plan_v2.1.md gpt_asset_guide.md claude_code_guide.md; do
+            mv "game/docs/$f" docs/archive/
+          done
+          cp game/docs/master.md docs/archive/master_v1.md
+          git mv -- 'GPT 참고용 에셋·도트 프롬프트 가이드.md' \
+                    '무림생존록 개발 실행 기획서 v2.1 (총괄 확정판).md' \
+                    '무림생존록 세계관 및 시스템 마스터 기획서.md' \
+                    '클로드 코드 기반 개발 지시서.md' docs/archive/
+          cat > patches/README.md <<'MD'
+          # 패치 업로드
+
+          - 여기에 `patch.zip` 하나만 올립니다 (Add file → Upload files → Commit directly to main).
+          - 결과는 Actions 탭의 apply-patch 실행 Summary에서 확인합니다.
+          - 실패한 ZIP은 같은 이름으로 다시 올려 덮어쓰거나 삭제합니다.
+          - 이 README는 지우지 않습니다.
+          MD
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Build check
+        working-directory: game
+        run: |
+          node tools/check-assets.mjs
+          npm ci
+          npm run build
+
+      - name: Commit and push
+        id: push
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A -- game docs patches
+          if git diff --cached --name-only | grep -E '^game/(node_modules|dist|\.github)/'; then
+            echo "커밋하면 안 되는 파일이 포함됐습니다."
+            exit 1
+          fi
+          git commit -q -m "chore: migrate v1.4.3 sources into game/"
+          git push origin HEAD:main
+          echo "new_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: migrate
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ needs.migrate.outputs.new_sha }}
