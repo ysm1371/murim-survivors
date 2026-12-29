@@ -45,6 +45,7 @@ function open(game: Phaser.Game) {
     ${range('sfx', '효과음 볼륨', 0, 1, 0.05)}
     <label>전체 음소거<input type="checkbox" data-mute></label>
     <label>미니맵 표시<input type="checkbox" data-mini></label>
+    <label>화면 흔들림<input type="checkbox" data-shake></label>
     ${isApp ? '<label>앱 자동 전체화면<input type="checkbox" data-auto></label><nav><button data-full>전체화면 전환</button></nav>' : ''}
     <h2>앱 / 업데이트 / 저장 관리</h2><small>v${__VERSION__} · ${offlineReady() ? '오프라인 준비 완료' : '오프라인 준비 전'}</small>
     <nav><button data-p="update">최신 버전 적용 (캐시 초기화)</button></nav>${canInstall() && !isApp && /Android/i.test(navigator.userAgent) ? '<nav><button data-p="install">앱 설치하기</button></nav>' : ''}
@@ -62,11 +63,18 @@ function open(game: Phaser.Game) {
     for (const b of all<HTMLButtonElement>('[data-orient] button')) b.classList.toggle('on', b.dataset.v === settings.orient);
     box.querySelector<HTMLInputElement>('[data-mute]')!.checked = settings.muted;
     box.querySelector<HTMLInputElement>('[data-mini]')!.checked = settings.minimap;
+    box.querySelector<HTMLInputElement>('[data-shake]')!.checked = settings.shake;
   };
   for (const i of all<HTMLInputElement>('input[data-k]')) i.oninput = () => { setSetting(i.dataset.k as 'zoom', +i.value); sync(); };
   for (const b of all<HTMLButtonElement>('[data-ui] button')) b.onclick = e => { e.preventDefault(); setSetting('uiScale', +b.dataset.v!); sync(); };
   box.querySelector<HTMLInputElement>('[data-mute]')!.onchange = e => setSetting('muted', (e.target as HTMLInputElement).checked);
   box.querySelector<HTMLInputElement>('[data-mini]')!.onchange = e => setSetting('minimap', (e.target as HTMLInputElement).checked);
+  box.querySelector<HTMLInputElement>('[data-shake]')!.onchange = e => {
+    const on = (e.target as HTMLInputElement).checked;
+    setSetting('shake', on);
+    // 끄는 즉시 진행 중인 흔들림도 정지 (일시정지된 씬 포함)
+    if (!on) for (const sc of game.scene.getScenes(false)) sc.cameras?.main?.shakeEffect?.reset();
+  };
   for (const b of all<HTMLButtonElement>('[data-orient] button')) b.onclick = e => { e.preventDefault(); setSetting('orient', b.dataset.v as 'auto'); lockScreen(); sync(); };
   let armed = false, leaving = false;
   const quit = box.querySelector<HTMLButtonElement>('[data-a="title"]')!;

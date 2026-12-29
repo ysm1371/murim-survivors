@@ -468,3 +468,4 @@
 - refactor-core-01 (2026-12-29): 기능 변화 없는 구조 분리 — 대시 진화 `systems/combat/dash.ts`, 심법 `systems/combat/passives.ts`, 예고 도형 `systems/telegraph.ts`, 지역 훅 `systems/stages/registry.ts`. 가짜 Phaser 모의 실행 32건의 호출 기록 원본과 일치, check-assets 통과. tsc·build·실기기 미확인
 - combat-bal-01 (v1.4.4, 2026-12-29): 여래신장 범위 −18% · 곤륜만검진 공전 102px 고정, 이기어검 1.95배·범위 증가 적용 · 혈해멸절도 88/280/최대 8 직선 혈구 폭발+전용 피흡 · 만천화우 13, 중독 취약 +15%·정예/보스 독 1.8배. tsc·build·실기기 미확인
 - meta-fix-01 (v1.4.4, 2026-12-29): 결과창 신물·귀물 이름/아이콘 수정 · 경지 16/22에서 합성 필요 레벨 4/3 · 특성 상한 이속 25/운 15. tsc·build·실기기 미확인
+- shake-opt-01 (v1.4.4, 2026-12-30): 설정창 「화면 흔들림」 ON/OFF 추가(기본 ON, 기존 세이브 호환), `main.ts`에서 카메라 shake 전역 제어·OFF 시 진행 중 흔들림 즉시 정지. tsc·build·실기기 미확인

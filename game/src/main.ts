@@ -16,12 +16,19 @@ import { initAudio } from './systems/audio';
 import { restoreBackup } from './systems/save';
 import { initPwa } from './systems/pwa';
 import { settingsButton } from './systems/settingsUI';
+import { settings } from './systems/settings';
 
 await restoreBackup();
 void initPwa().catch(e => console.info('[pwa]', e));
 const root = document.getElementById('game')!;
 const size = () => computeView(...lockedBox(root.clientWidth || innerWidth, root.clientHeight || innerHeight));
 const [width, height] = size();
+// 「화면 흔들림」 OFF면 모든 씬의 카메라 흔들림을 건너뜀
+const camera = Phaser.Cameras.Scene2D.Camera.prototype;
+const shake = camera.shake;
+camera.shake = function (this: Phaser.Cameras.Scene2D.Camera, ...args: Parameters<typeof shake>) {
+  return settings.shake ? shake.apply(this, args) : this;
+};
 const game = new Phaser.Game({
   type: Phaser.AUTO, parent: root, width, height, pixelArt: true, antialias: false, backgroundColor: '#0f1114',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
