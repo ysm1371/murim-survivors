@@ -1,0 +1,222 @@
+[
+ {
+  "id": "samjae_array",
+  "sect": "곤륜파",
+  "category": "범위",
+  "name": "곤륜만검진",
+  "mats": [
+   "samjae",
+   "meteor_sword"
+  ],
+  "desc": "절반 공전 · 절반 자유 이기어검 연쇄 관통",
+  "damage": 12,
+  "cooldown": 1.6,
+  "orbit": 102,
+  "count": 4,
+  "max": 10,
+  "countName": "영검",
+  "unit": "자루"
+ },
+ {
+  "id": "meteor_flash",
+  "sect": "무명",
+  "category": "기동",
+  "name": "비영검무",
+  "mats": [
+   "samjae",
+   "light_step"
+  ],
+  "desc": "대시 진화: 거리 +45% · 패널티: 대시 쿨타임 +65%",
+  "damage": 44,
+  "cooldown": 2.4,
+  "range": 180,
+  "dash": 110,
+  "radius": 90,
+  "count": 1,
+  "countName": "검기",
+  "unit": "줄",
+  "extra": 0.4,
+  "dashPenalty": 1.65,
+  "dashMin": 2.2
+ },
+ {
+  "id": "thunder_cloud_sword",
+  "sect": "청성파",
+  "category": "광역",
+  "name": "태청천뢰검",
+  "mats": [
+   "samjae",
+   "thunder_talisman"
+  ],
+  "desc": "연쇄 낙뢰",
+  "damage": 68,
+  "cooldown": 4.5,
+  "range": 240,
+  "jump": 140,
+  "radius": 70,
+  "count": 6,
+  "countName": "낙뢰",
+  "unit": "회",
+  "scrollCost": 1
+ },
+ {
+  "id": "vajra_palm",
+  "sect": "소림사",
+  "category": "궁극기",
+  "name": "여래신장",
+  "mats": [
+   "thunder_palm",
+   "iron_shirt"
+  ],
+  "desc": "황금 불장 직격 + 3단 금강 파동 · 약화 · 파동 내 체력 회복",
+  "damage": 215,
+  "cooldown": 7.5,
+  "range": 240,
+  "radius": 165,
+  "count": 1,
+  "countName": "장인",
+  "unit": "개",
+  "extra": 0.65,
+  "ultimate": true,
+  "scrollCost": 1,
+  "per": 0
+ },
+ {
+  "id": "flame_aura",
+  "sect": "적염문",
+  "category": "범위",
+  "name": "적염업화강",
+  "mats": [
+   "flame_blade",
+   "iron_shirt"
+  ],
+  "desc": "화염 기둥 + 상시 화염막",
+  "damage": 95,
+  "cooldown": 4.8,
+  "range": 240,
+  "radius": 65,
+  "aura": 58,
+  "auraDamage": 7,
+  "count": 2,
+  "countName": "화염 기둥",
+  "unit": "개",
+  "scrollCost": 1
+ },
+ {
+  "id": "venom_rain",
+  "sect": "사천당가",
+  "category": "투사체",
+  "name": "만천화우",
+  "mats": [
+   "chasing_needle",
+   "poison_palm"
+  ],
+  "desc": "하늘을 덮는 독침의 비 · 독안개 폭발 · 맹독",
+  "damage": 10,
+  "cooldown": 2.4,
+  "range": 240,
+  "count": 44,
+  "countName": "독침",
+  "unit": "발",
+  "per": 4,
+  "perLevel": 4,
+  "max": 84,
+  "radius": 46
+ },
+ {
+  "id": "blood_sea",
+  "sect": "혈교",
+  "category": "투사체",
+  "name": "혈해멸절도",
+  "mats": [
+   "blood_saber",
+   "blood_siphon"
+  ],
+  "desc": "X자 교차 혈참 → 혈해 연쇄 폭발 · 출혈 · 흡혈 내장",
+  "damage": 62,
+  "cooldown": 2.5,
+  "range": 200,
+  "count": 3,
+  "max": 4,
+  "countName": "혈폭",
+  "unit": "곳"
+ },
+ {
+  "id": "ice_dragon",
+  "sect": "북해빙궁",
+  "category": "참격",
+  "name": "만년빙룡창",
+  "mats": [
+   "glacial_spear",
+   "frost_heart"
+  ],
+  "desc": "빙룡 관통 · 빙주 동결 · 현빙심결 내장",
+  "damage": 74,
+  "cooldown": 2.9,
+  "range": 300,
+  "count": 1,
+  "countName": "빙룡",
+  "unit": "줄"
+ },
+ {
+  "id": "sky_kick",
+  "sect": "공동파",
+  "category": "기동",
+  "name": "파공선풍각",
+  "mats": [
+   "cyclone_kick",
+   "light_step"
+  ],
+  "desc": "점프 진화: 체공 회전각 · 착지 충격파 · 대시 발차기",
+  "damage": 32,
+  "cooldown": 2.4,
+  "range": 105,
+  "count": 1,
+  "countName": "선풍",
+  "unit": "회",
+  "radius": 105
+ },
+ {
+  "id": "merge_taiji_sword",
+  "sect": "무당파",
+  "category": "궁극기",
+  "name": "태극혜검",
+  "mats": [
+   "yinyang_sword",
+   "breathing"
+  ],
+  "desc": "태극 검역(투사체 소거) → 흑백 검 유도 추적 (레벨마다 +2자루)",
+  "damage": 21,
+  "cooldown": 7.0,
+  "range": 340,
+  "radius": 165,
+  "count": 26,
+  "per": 7,
+  "perLevel": 2,
+  "max": 60,
+  "countName": "검",
+  "unit": "자루",
+  "ultimate": true,
+  "scrollCost": 1
+ },
+ {
+  "id": "merge_36_swords",
+  "sect": "종남파",
+  "category": "광역",
+  "name": "천하삼십육검",
+  "mats": [
+   "samjae",
+   "gale_haste"
+  ],
+  "desc": "그림자 분신 연격 Lv.1 36타 → Lv.8 54타",
+  "damage": 16,
+  "cooldown": 4.5,
+  "range": 220,
+  "radius": 220,
+  "count": 1,
+  "per": 0,
+  "countName": "분신",
+  "unit": "체",
+  "scrollCost": 1
+ }
+]

@@ -1,0 +1,469 @@
+import { mode } from './levels';
+import { sfx } from './audio';
+import { canPlay, safePlay } from './anim';
+import Phaser from 'phaser';
+import E from '../data/enemies.json';
+import Exx from '../data/enemies.json';
+import D from '../data/game.json';
+import W from '../data/waves.json';
+import STAGES from '../data/stages.json';
+import type Battle from '../scenes/Battle';
+import { shoot, spawnEnemy, type EnemyType } from './enemies';
+import { fx } from './damage';
+import { DEPTH_GROUND_FX, flat, footY, GROUND_SQUASH, HERO_FOOT } from './ground';
+import { addChill, startDesperation } from './stages/icePlains';
+import { iceSpikes } from './iceFx';
+import { blade, burst, ghost, px, scatter, take } from './vfx';
+import { difficulty } from './levels';
+import type { Sprite } from '../scenes/Battle';
+
+/** 붉은 예고. kind: 원 / 부채꼴(r, ang, arc) / 직선(r=길이, ang, width) */
+export interface Mark { x: number; y: number; r: number; t: number; max: number; kind: 'circle' | 'fan' | 'line' | 'donut'; ang: number; arc: number; width: number; spokes?: number; inner?: number; /** 청백 테두리 + 납작한 바닥 투영 */ ice?: boolean; /** 잡몹 장판 (보스가 죽어도 유지) */ mob?: boolean; /** 납작한 원형 예고 (판정도 타원) */ flat?: boolean; /** 보스 패턴 예고 */ own?: boolean }
+export interface BossCfg {
+  key: string; name: string; hp: number; speed: number; damage: number; sizeMult: number; telegraph: number; interval: number; patterns: string[];
+  leap?: { radius: number; damage: number }; summon?: { count: number; radius: number; type: string };
+  ring?: { count: number; speed: number; damage: number }; fan?: { radius: number; arc: number; damage: number };
+  dash?: { count: number; length: number; width: number; time: number; damage: number }; cross?: { length: number; width: number; damage: number };
+  spears?: { count: number; rageCount: number; spread: number; length: number; width: number; damage: number };
+  donut?: { inner: number; outer: number; damage: number; chill: number };
+  chase?: { count: number; gap: number; delay: number; radius: number; damage: number };
+  frost?: { wolves: number; guards: number; radius: number; count: number; speed: number; damage: number; chill: number };
+}
+const stageOf = (stage: string) => STAGES.find(x => x.id === stage)!;
+/** 지역별 패턴 속도(tempo)를 반영한 보스 설정 */
+export function bossOf(stage: string): BossCfg {
+  const B = (E.bosses as Record<string, BossCfg>)[stage], k = stageOf(stage).boss.tempo;
+  const X = E.bossScale;
+  return { ...B, telegraph: B.telegraph / k, interval: B.interval / k * X.interval * (mode.sura ? X.suraInterval : 1), ring: B.ring && { ...B.ring, speed: B.ring.speed * k }, dash: B.dash && { ...B.dash, time: B.dash.time / k } };
+}
+const clamp = (v: number) => Phaser.Math.Clamp(v, 40, D.map - 40);
+
+/** tier 0: 10분 보스, 1 이상: 무한 생존의 강화 보스 */
+export function spawnBoss(s: Battle, tier = 0) {
+  const B = bossOf(s.stage), E = W.endless.boss, base = difficulty(s.time_, false);
+  const st = stageOf(s.stage);
+  const X = Exx.bossScale;
+  // base.atk에는 수라 1.8배가 들어 있어 제거한 뒤 보스 배율을 적용
+  const hp = B.hp * st.boss.hp * X.hp * (mode.sura ? X.suraHp : 1) * (1 + E.hp * tier) * Math.pow(X.endlessHp, tier),
+    atk = base.atk / (mode.sura ? 1.8 : 1) * st.boss.atk * X.atk * (mode.sura ? X.suraAtk : 1) * (1 + E.atk * tier) * Math.pow(X.endlessAtk, tier), spd = base.speed * st.speedMult * Math.min(E.speedMax, 1 + E.speed * tier);
+  const name = tier ? `강화 · ${B.name}` : B.name;
+  // 화면 밖에서 등장 (맵 안쪽 방향의 위 또는 아래)
+  const v = s.cameras.main.worldView;
+  const x = clamp(s.hero.x), y = clamp(s.hero.y > D.map / 2 ? v.y - W.margin : v.bottom + W.margin);
+  const f = s.add.sprite(x, y, B.key).setDepth(4.5);
+  f.setScale(40 * B.sizeMult / f.width);
+  if (tier) f.setTint(0xffb0b0);
+  f.setData('baseTint', tier ? 0xffb0b0 : 0);
+  s.foes.add(f);
+  f.setData({ type: 'boss', boss: true, tier, name, atk, hp, maxHp: hp, speed: B.speed * spd, damage: B.damage * atk, rx: 28, ry: 36,
+    kb: 0, burn: 0, burnDps: 0, burnTick: 0, burnSrc: '', bladeT: 0, casting: false, next: 2, pattern: 0, move: null });
+  safePlay(f, B.key);
+  s.boss = f;
+  s.bossWarn = s.time_ + 2.5;
+  sfx('boss');
+}
+
+function mark(s: Battle, m: Partial<Mark> & { x: number; y: number; r: number }) {
+  const t = bossOf(s.stage).telegraph;
+  s.marks.push({ t, max: t, kind: 'circle', ang: 0, arc: 0, width: 0, own: true, ...m });
+}
+
+/** 점프 중에는 지상 공격을 피함 */
+function strike(s: Battle, inside: boolean, damage: number) { if (inside && s.air <= 0) s.hurt(damage * (s.boss?.getData('atk') ?? 1)); }
+
+function inLine(hx: number, hy: number, x: number, y: number, a: number, length: number, width: number) {
+  const dx = hx - x, dy = hy - y, along = dx * Math.cos(a) + dy * Math.sin(a);
+  return along >= 0 && along <= length && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) <= width / 2 + 8;
+}
+
+/** 도트 시트가 있는 보스만 지정 프레임으로 자세 고정 */
+function pose(b: Sprite, frame: number) {
+  if (b.texture.has(String(frame))) { b.anims.stop(); b.setFrame(frame); }
+}
+
+export function updateBoss(s: Battle, dt: number) {
+  for (const m of [...s.marks]) if ((m.t -= dt) <= 0) s.marks.splice(s.marks.indexOf(m), 1);
+  const b = s.boss;
+  if (!b?.active) return;
+  const B = bossOf(s.stage), d = b.data.values;
+  // seq: 발악이 진행 중인 패턴을 끊으면 이미 예약된 후속타를 버림
+  const later = (fn: () => void) => { const seq = d.seq; s.later(B.telegraph, () => { if (b.active && d.seq === seq) fn(); }); };
+  // 혈전 마장 발악: 체력 25% 이하에서 보스당 한 번 (일반·수라 공통)
+  if (B.key === 'boss_blood' && !d.desperation && d.hp > 0 && d.hp <= d.maxHp * 0.25) bloodDesperation(s, b, B);
+  // 축기 중에는 넉백에도 예고 원 중심에 고정
+  if (d.hold) { b.setPosition(d.hold.x, d.hold.y); return; }
+  // 도약·돌진 이동
+  if (d.move) {
+    const m = d.move; m.t += dt;
+    const k = Math.min(1, m.t / m.time);
+    b.x = m.x0 + (m.x1 - m.x0) * k; b.y = m.y0 + (m.y1 - m.y0) * k - Math.sin(k * Math.PI) * m.height;
+    // 돌진 잔상 (채주는 발밑 흙먼지도)
+    if (m.trail && (m.tick = (m.tick ?? 0) - dt) <= 0) {
+      m.tick = 0.035;
+      ghost(s, b, m.trail, 0.55, 240)?.setTintMode(Phaser.TintModes.FILL);
+      if (m.dust) puff(s, b.x, footY(b), 3, 26);
+    }
+    if (k >= 1) { d.move = null; pose(b, B.key === 'boss_siwang' ? 6 : 5); m.done(); }
+    return;
+  }
+  // 수라: 체력 50% 이하 광폭화 (패턴 가속 + 12초마다 정예 소환)
+  if (mode.sura && d.hp <= d.maxHp / 2) {
+    if (!d.rage) { d.rage = true; d.rageAt = 0; d.speed *= 1.2; b.setTint(0xff6666).setData('baseTint', 0xff6666); }
+    d.next -= dt * 0.4;
+    if ((d.rageAt -= dt) <= 0) {
+      d.rageAt = 12;
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3, type = (B.summon?.type ?? { bamboo: 'jiangshi', canyon: 'bandit', battlefield: 'blooddemon', ice: 'ice_guard' }[s.stage]) as EnemyType;
+        spawnEnemy(s, type, clamp(b.x + Math.cos(a) * 110), clamp(b.y + Math.sin(a) * 110), { tier: i % 3 ? 1 : 2 });
+      }
+    }
+  }
+  // 백야 발악: 체력 25% 이하에서 한 번 (일반·수라 공통)
+  if (B.key === 'boss_ice' && !d.desperation && d.hp > 0 && d.hp <= d.maxHp * 0.25) {
+    d.desperation = true; d.next = Math.max(d.next, 1.2);
+    startDesperation(s); swirl(s, b);
+  }
+  // 착지·시전 자세를 잠깐 보여준 뒤 기본 도약으로 복귀
+  if (!d.casting && !b.anims.isPlaying && (d.poseT -= dt) <= 0 && canPlay(s, b.texture.key)) safePlay(b, b.texture.key);
+  if (d.casting || (d.next -= dt) > 0) return;
+  d.casting = true; d.next = B.interval;
+  const pattern = B.patterns[d.pattern++ % B.patterns.length];
+  // 시왕(도약·팔 들기)과 채주·마장(올려베기·베기·돌진·손짓)은 프레임 구성이 다름
+  const poses: Record<string, number> = B.key === 'boss_siwang' ? { leap: 5, fan: 7, summon: 4, ring: 4, dash: 5, cross: 6 }
+    : { leap: 4, fan: 5, summon: 7, ring: 7, dash: 6, cross: 4 };
+  const end = () => { d.casting = false; d.poseT = 0.4; };
+  if (B.key === 'boss_ice') { icePattern(s, b, B, pattern, later, end); return; }
+  pose(b, poses[pattern]);
+  const toHero = () => Math.atan2(s.hero.y - b.y, s.hero.x - b.x);
+  if (pattern === 'leap') {
+    const L = B.leap!, x = s.hero.x, y = s.hero.y;
+    mark(s, { x, y, r: L.radius });
+    later(() => {
+      d.move = { t: 0, time: 0.3, height: 60, x0: b.x, y0: b.y, x1: x, y1: y, done: () => {
+        end();
+        const fy = b.y + HERO_FOOT;
+        flat(fx(s, 'ground-slam', b.x, fy), 0.7 * 1.25);
+        ring(s, b.x, fy, L.radius, 0x1b4038, 9, 0.35); ring(s, b.x, fy, L.radius * 0.72, 0x52e0b8, 4, 0.25);
+        debris(s, b.x, fy, [0xe8d27a, 0xc23a2a, 0x8a7655, 0x52e0b8], 14, L.radius);
+        s.cameras.main.shake(180, 0.006);
+        strike(s, Phaser.Math.Distance.Between(b.x, b.y, s.hero.x, s.hero.y) <= L.radius, L.damage);
+      } };
+    });
+  } else if (pattern === 'fan') {
+    const F = B.fan!, a = toHero(), x = b.x, y = b.y, arc = Phaser.Math.DegToRad(F.arc);
+    mark(s, { x, y, r: F.radius, kind: 'fan', ang: a, arc });
+    later(() => {
+      end(); nokrimCleave(s, x, y + HERO_FOOT, F.radius, a, arc);
+      const diff = Phaser.Math.Angle.Wrap(toHero() - a);
+      strike(s, Phaser.Math.Distance.Between(x, y, s.hero.x, s.hero.y) <= F.radius && Math.abs(diff) <= arc / 2, F.damage);
+    });
+  } else if (pattern === 'dash') {
+    const C = B.dash!;
+    const charge = (left: number) => {
+      const a = toHero(), x = b.x, y = b.y;
+      mark(s, { x, y, r: C.length, kind: 'line', ang: a, width: C.width * 2 });
+      later(() => {
+        d.damage = C.damage * d.atk;
+        const nokrim = B.key === 'boss_nokrim', x1 = clamp(x + Math.cos(a) * C.length), y1 = clamp(y + Math.sin(a) * C.length);
+        d.move = { t: 0, time: C.time, height: 0, x0: x, y0: y, x1, y1, trail: nokrim ? 0x6e2a16 : 0xd82038, dust: nokrim,
+          done: () => { dashImpact(s, x1, y1 + HERO_FOOT, a, nokrim); d.damage = B.damage * d.atk; if (left > 1) charge(left - 1); else end(); } };
+      });
+    };
+    charge(C.count);
+  } else if (pattern === 'cross') {
+    const C = B.cross!, x = b.x, y = b.y, angles = [0, 1, 2, 3].map(i => i * Math.PI / 2);
+    // 직선 대신 판정 범위를 따라 번지는 원형 파동
+    for (const a of angles) for (let d = C.width; d < C.length; d += C.width * 2) mark(s, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, r: C.width });
+    later(() => {
+      end();
+      bloodCross(s, x, y + HERO_FOOT, C.length, C.width * 2);
+      strike(s, angles.some(a => inLine(s.hero.x, s.hero.y, x, y, a, C.length, C.width * 2)), C.damage);
+    });
+  } else if (pattern === 'summon') {
+    const S = B.summon!;
+    const spots = Array.from({ length: S.count }, (_, i) => {
+      const a = Math.PI * 2 * i / S.count;
+      return [clamp(b.x + Math.cos(a) * S.radius), clamp(b.y + Math.sin(a) * S.radius)];
+    });
+    spots.forEach(([x, y]) => mark(s, { x, y, r: 18 }));
+    later(() => {
+      end();
+      const nokrim = B.key === 'boss_nokrim';
+      if (nokrim) {
+        ring(s, b.x, b.y + HERO_FOOT, 130, 0xc98a2a, 9, 0.15); ring(s, b.x, b.y + HERO_FOOT, 105, 0xffd35a, 4, 0.15);
+        s.cameras.main.shake(200, 0.004);
+      }
+      for (const [x, y] of spots) if (s.foes.getLength() < W.max) {
+        const foot = footY(spawnEnemy(s, S.type as EnemyType, x, y));
+        if (nokrim) { puff(s, x, foot, 6, 24); scatter(s, x, foot - 6, [0xff3b22, 0xc41c10, 0xff8a3a], 8, 30, 380); }
+        else { talisman(s, x, foot); for (let i = 0; i < 6; i++) rise(s, x + Phaser.Math.Between(-13, 13), foot - Phaser.Math.Between(0, 6), i * 45); }
+      }
+    });
+  } else {
+    const R = B.ring!;
+    mark(s, { x: b.x, y: b.y, r: 50, spokes: R.count });
+    later(() => {
+      end();
+      const fy = b.y + HERO_FOOT, blood = B.key === 'boss_blood';
+      if (blood) { ring(s, b.x, fy, 90, 0xb8142a, 10, 0.2); ring(s, b.x, fy, 72, 0xff4055, 4, 0.2); }
+      else burst(s, 'dark-explosion', b.x, fy, { scale: 0.55, tint: 0x52e0b8, from: 6, speed: 2, ms: 520, alpha: 0.75 })?.setTintMode(Phaser.TintModes.FILL);
+      volley(s, b, R.count, R.speed, R.damage * d.atk, blood);
+    });
+  }
+}
+
+const BLOOD = [0xff4055, 0xb8142a, 0x5a0610];
+
+/** 원형 탄막: 1.25배 + 꼬리 입자, 혈탄은 따라다니는 발광 (판정은 그대로) */
+function volley(s: Battle, b: Sprite, count: number, speed: number, damage: number, blood: boolean) {
+  const from = s.bullets.length;
+  for (let i = 0; i < count; i++) shoot(s, b.x, b.y, Math.PI * 2 * i / count, speed, damage);
+  for (const u of s.bullets.slice(from)) {
+    u.o.setScale(1.25);
+    u.trail = blood ? 0xd81830 : 0x52e0b8;
+    if (!blood) continue;
+    const glow = s.add.ellipse(u.o.x, u.o.y, 22, 22, 0xff2038, 0.45).setDepth(5.9).setBlendMode('ADD');
+    u.glow = glow; u.o.once('destroy', () => glow.destroy());
+  }
+}
+
+/** 바닥에 퍼지는 흙먼지 연무 */
+function puff(s: Battle, x: number, y: number, n: number, r: number) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, d = r * Phaser.Math.FloatBetween(0.4, 1);
+    const o = take(s, 'px', () => s.add.ellipse(x, y, 12, 12 * GROUND_SQUASH, Phaser.Math.RND.pick([0x8a7655, 0x6b5a3e, 0xa8906a]), 0.6).setDepth(DEPTH_GROUND_FX + 0.25));
+    if (o) s.tweens.add({ targets: o, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * GROUND_SQUASH, scaleX: 2, scaleY: 2, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => o.destroy() });
+  }
+}
+
+/** 튀어 올랐다가 바닥에 떨어지는 도트 파편. dir·arc를 주면 그 부채꼴 안으로만 */
+function debris(s: Battle, x: number, y: number, colors: number[], n: number, r: number, dir = 0, arc = Math.PI * 2) {
+  for (let i = 0; i < n; i++) {
+    const a = dir - arc / 2 + arc * (i + Math.random()) / n, d = r * Phaser.Math.FloatBetween(0.55, 1.05);
+    const tx = x + Math.cos(a) * d, ty = y + Math.sin(a) * d * GROUND_SQUASH;
+    const o = take(s, 'px', () => s.add.rectangle(x, y, 3, i % 3 ? 3 : 6, colors[i % colors.length]).setDepth(6.3));
+    if (!o) continue;
+    s.tweens.add({ targets: o, x: tx, duration: 340, onComplete: () => o.destroy() });
+    s.tweens.chain({ targets: o, tweens: [{ y: ty - Phaser.Math.Between(14, 30), duration: 160, ease: 'Quad.easeOut' }, { y: ty, duration: 180, ease: 'Quad.easeIn' }] });
+  }
+}
+
+/** 강시 소환: 발밑의 납작한 청록 부적진 */
+function talisman(s: Battle, x: number, y: number) {
+  const g = s.add.graphics().fillStyle(0x1b4038, 0.65).fillCircle(0, 0, 22).lineStyle(2, 0x52e0b8, 0.95).strokeCircle(0, 0, 22).strokeCircle(0, 0, 13);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.fillStyle(0xe8d27a, 0.9).fillRect(Math.cos(a) * 17 - 2, Math.sin(a) * 17 - 4, 4, 8); }
+  const c = s.add.container(x, y, [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.2);
+  s.tweens.add({ targets: g, rotation: Math.PI / 2, duration: 700 });
+  s.tweens.add({ targets: c, alpha: 0, delay: 450, duration: 250, onComplete: () => c.destroy() });
+}
+
+/** 솟아오르는 영혼 불티 하나 */
+function rise(s: Battle, x: number, y: number, delay: number) {
+  const o = take(s, 'px', () => s.add.rectangle(x, y, 3, 4, delay % 90 ? 0xb8fff0 : 0x52e0b8).setDepth(6.3).setAlpha(0));
+  if (o) s.tweens.add({ targets: o, delay, alpha: { from: 1, to: 0 }, y: y - Phaser.Math.Between(24, 40), duration: 520, onComplete: () => o.destroy() });
+}
+
+/** 채주 대도: 판정 부채꼴을 채우는 섬광 + 황토·적금 2중 참격 + 지면 강타. (x, y)는 예고를 그린 발밑 좌표 */
+function nokrimCleave(s: Battle, x: number, y: number, r: number, a: number, arc: number) {
+  // 판정·예고가 원형이라 섬광도 납작하게 누르지 않음
+  const g = s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.2);
+  for (const [k, color, alpha] of [[1, 0xc9791e, 0.55], [0.7, 0xffc04a, 0.4]]) g.fillStyle(color, alpha).slice(x, y, r * k, a - arc / 2, a + arc / 2).fillPath();
+  s.tweens.add({ targets: g, alpha: 0, delay: 100, duration: 260, onComplete: () => g.destroy() });
+  // vfx_slash(142×192)의 보이는 초승달 약 125×170을 호의 현 길이에 맞춤
+  const sy = 2 * r * Math.sin(arc / 2) / 170;
+  for (const [tint, k, reach, ms] of [[0xff8c2a, 1, 1, 300], [0xffe090, 0.72, 0.9, 240]]) {
+    const w = r * 0.62 * k, at = r * reach - w * 0.44;
+    blade(s, x + Math.cos(a) * at, y + Math.sin(a) * at, a, w * 142 / 125, 192 * sy * k, tint, ms);
+  }
+  burst(s, 'heavy-cleave', x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, { scale: 1.3, flip: Math.cos(a) < 0, from: 3, speed: 1.6 });
+  debris(s, x, y, [0x8a7655, 0xc9b184, 0xff8c2a, 0xffd35a], 16, r, a, arc);
+  s.cameras.main.shake(200, 0.007);
+}
+
+/** 돌진 끝점: 채주는 지면 충격파, 마장은 혈적 2연참 */
+function dashImpact(s: Battle, x: number, y: number, a: number, nokrim: boolean) {
+  if (nokrim) {
+    flat(fx(s, 'ground-slam', x, y), 0.4);
+    puff(s, x, y, 8, 40);
+    s.cameras.main.shake(120, 0.004);
+    return;
+  }
+  const k = 1.6;
+  burst(s, 'double-slash', x, y, { sx: Math.cos(a) < 0 ? -k : k, sy: k, tint: 0xff3048, add: true, speed: 1.5 });
+  scatter(s, x, y - 14, BLOOD, 10, 44, 360);
+}
+
+/** 마장 십자 검강: 판정 길이·폭을 채우는 2중 띠 + 65px 간격 연쇄 폭발. (x, y)는 예고를 그린 발밑 좌표 */
+function bloodCross(s: Battle, x: number, y: number, length: number, width: number) {
+  for (let i = 0; i < 4; i++) {
+    const cx = Math.round(Math.cos(i * Math.PI / 2)), cy = Math.round(Math.sin(i * Math.PI / 2));
+    // 회전 없이 가로·세로 사각형으로 깔아 판정과 같은 길이를 유지
+    for (const [w, color, alpha] of [[width, 0xb8142a, 0.75], [width * 0.36, 0xff9090, 0.95]]) {
+      const o = s.add.rectangle(x + cx * length / 2, y + cy * length / 2, cx ? length : w, cy ? length : w, color, alpha).setDepth(DEPTH_GROUND_FX + 0.15).setBlendMode('ADD');
+      s.tweens.add({ targets: o, alpha: 0, delay: 220, duration: 300, onComplete: () => o.destroy() });
+    }
+    for (let d = 65; d <= length; d += 65) s.later(0.24 * d / length, () => {
+      const ex = x + cx * d, ey = y + cy * d;
+      burst(s, 'dark-explosion', ex, ey, { scale: 0.34, tint: 0xff3048, from: 6, speed: 2.4, ms: 440 });
+      scatter(s, ex, ey - 6, BLOOD, 4, 34, 340);
+    });
+  }
+  s.cameras.main.shake(220, 0.007);
+}
+
+/** 혈해 대폭발: 1.2초 축기 → 반경 200px 타원 폭발 + 혈탄 18발 */
+const SEA = { radius: 200, wait: 1.2, mult: 1.45, bullets: 18 };
+function bloodDesperation(s: Battle, b: Sprite, B: BossCfg) {
+  const d = b.data.values, x = b.x, y = footY(b);
+  // 진행 중인 패턴(예고·돌진)은 끊음
+  d.desperation = true; d.seq = 1; d.move = null; d.casting = true; d.damage = B.damage * d.atk; d.hold = { x: b.x, y: b.y };
+  s.marks = s.marks.filter(m => !m.own);
+  pose(b, 7);
+  b.setData('bannerTill', s.time_ + SEA.wait + 0.6);
+  // 예고 그래픽은 HERO_FOOT만큼 내려 그려지므로 미리 빼 둠
+  mark(s, { x, y: y - HERO_FOOT, r: SEA.radius, t: SEA.wait, max: SEA.wait, flat: true });
+  sfx('boss'); sfx('blizzard'); s.cameras.main.shake(SEA.wait * 1000, 0.006);
+  for (let i = 0; i < 11; i++) s.later(i * 0.08, () => {
+    if (!b.active) return;
+    for (let j = 0; j < 5; j++) {
+      const a = Math.random() * Math.PI * 2, r = SEA.radius * Phaser.Math.FloatBetween(0.85, 1.2);
+      const o = take(s, 'px', () => s.add.rectangle(x + Math.cos(a) * r, y + Math.sin(a) * r * GROUND_SQUASH, 4, 4, BLOOD[j % 3]).setDepth(6.3).setAlpha(0.5));
+      if (o) s.tweens.add({ targets: o, x: b.x, y: b.y, alpha: 1, duration: 320, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
+    }
+  });
+  s.later(SEA.wait, () => {
+    if (!b.active) return;
+    d.hold = null; d.casting = false; d.poseT = 0.4; d.next = B.interval;
+    burst(s, 'dark-explosion', x, y, { scale: 1.8, tint: 0xff2838, from: 6, speed: 1.3 });
+    burst(s, 'fire-ring', x, y, { flat: true, scale: SEA.radius * 2 / 188, tint: 0xc01428, from: 9, speed: 1.6 });
+    ring(s, x, y, SEA.radius, 0xb8142a, 12, 0.3); ring(s, x, y, SEA.radius, 0xff9090, 4, 0.2);
+    scatter(s, x, y, BLOOD, 40, SEA.radius, 560);
+    sfx('fire_blast'); sfx('blood_slash'); s.cameras.main.shake(500, 0.012);
+    strike(s, Math.hypot(s.hero.x - x, (s.hero.y + HERO_FOOT - y) / GROUND_SQUASH) <= SEA.radius, B.damage * SEA.mult);
+    volley(s, b, SEA.bullets, B.ring!.speed, B.ring!.damage * d.atk, true);
+  });
+}
+
+const FROST = [0xffffff, 0xbfefff, 0x6fc6ff];
+
+/** 발악 예고: 보스 발밑의 납작한 냉기 소용돌이 */
+function swirl(s: Battle, b: Sprite) {
+  const g = s.add.graphics();
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    g.lineStyle(i % 2 ? 3 : 6, i % 2 ? 0xffffff : 0x5fbfff, 0.8);
+    for (const [r, from] of [[50, 0], [85, 0.7], [120, 1.4]]) { g.beginPath(); g.arc(0, 0, r, a + from, a + from + 0.6); g.strokePath(); }
+  }
+  const c = s.add.container(b.x, footY(b), [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.2);
+  s.tweens.add({ targets: g, rotation: Math.PI * 4, duration: 1200 });
+  s.tweens.add({ targets: c, alpha: 0, delay: 1000, duration: 200, onComplete: () => c.destroy() });
+}
+
+/** 납작 충격파 링 */
+function ring(s: Battle, x: number, y: number, r: number, color: number, width: number, from: number) {
+  const o = s.add.ellipse(x, y, r * 2, r * 2 * GROUND_SQUASH).setStrokeStyle(width, color).setDepth(DEPTH_GROUND_FX + 0.2).setScale(from);
+  s.tweens.add({ targets: o, scale: 1, duration: 200 });
+  s.tweens.add({ targets: o, alpha: 0, delay: 220, duration: 280, onComplete: () => o.destroy() });
+}
+
+/** 2중 발광 빙창 궤적: 냉기 외곽 + 청백 코어, 60px 간격 폭발 */
+function spearTrail(s: Battle, x: number, y: number, a: number, length: number, width: number) {
+  for (const [w, color, alpha] of [[width, 0x3a8dff, 0.5], [width * 0.4, 0xeaffff, 0.9]]) {
+    const o = s.add.rectangle(x, y, length, w, color, alpha).setOrigin(0, 0.5).setRotation(a).setDepth(DEPTH_GROUND_FX + 0.15).setBlendMode('ADD');
+    s.tweens.add({ targets: o, alpha: 0, delay: 180, duration: 320, onComplete: () => o.destroy() });
+  }
+  for (let d = 60; d <= length; d += 60) s.later(0.22 * d / length, () => {
+    const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+    burst(s, 'frost-nova', px, py, { scale: width / 130, speed: 1.6, flat: true });
+    scatter(s, px, py, FROST, 3, width, 320);
+  });
+}
+
+/** 빙주 자리의 바닥 서리 균열 */
+function crack(s: Battle, x: number, y: number, r: number) {
+  const g = s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.1).lineStyle(2, 0xcff4ff, 0.85);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9, b = a + (i % 2 ? 0.3 : -0.3);
+    g.lineBetween(x, y, x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55 * GROUND_SQUASH);
+    g.lineBetween(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55 * GROUND_SQUASH, x + Math.cos(b) * r, y + Math.sin(b) * r * GROUND_SQUASH);
+  }
+  s.tweens.add({ targets: g, alpha: 0, delay: 900, duration: 600, onComplete: () => g.destroy() });
+}
+
+/** 북해빙궁주 백야 4패턴. 판정은 발밑 좌표 + 납작한 타원 (규칙 A·B) */
+function icePattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later: (fn: () => void) => void, end: () => void) {
+  const d = b.data.values, x = b.x, y = footY(b);
+  const hx = () => s.hero.x, hy = () => s.hero.y + HERO_FOOT;
+  const dist = (cx: number, cy: number) => Math.hypot(hx() - cx, (hy() - cy) / GROUND_SQUASH);
+  const hurt = (inside: boolean, damage: number, chill = 0) => {
+    if (inside && s.air <= 0 && s.hurt(damage * d.atk) && chill) addChill(s, chill);
+  };
+  const act = () => { safePlay(b, 'boss_ice_atk'); sfx('ice_cast'); };
+  act();
+  if (pattern === 'ice_spears') {
+    const C = B.spears!, n = d.rage ? C.rageCount : C.count, a0 = Math.atan2(hy() - y, hx() - x);
+    const angles = Array.from({ length: n }, (_, i) => a0 + Phaser.Math.DegToRad((i - (n - 1) / 2) * C.spread));
+    for (const a of angles) mark(s, { x, y, r: C.length, kind: 'line', ang: a, width: C.width, ice: true });
+    later(() => {
+      end(); sfx('ice_dragon');
+      burst(s, 'frost-nova', x, y, { scale: 0.45, flat: true });
+      for (const a of angles) {
+        spearTrail(s, x, y, a, C.length, C.width);
+        const o = s.add.image(x, y - 16, 'vfx_ice_dragon').setRotation(a).setFlipY(Math.cos(a) < 0).setScale(1.4).setDepth(6);
+        s.tweens.add({ targets: o, x: x + Math.cos(a) * C.length, y: y - 16 + Math.sin(a) * C.length, duration: 220, onComplete: () => o.destroy() });
+      }
+      // 빠른 관통창이라 발사 순간에 선 전체를 판정 (지형 무시)
+      hurt(angles.some(a => inLine(hx(), hy(), x, y, a, C.length, C.width)), C.damage);
+    });
+  } else if (pattern === 'frost_donut') {
+    const C = B.donut!;
+    mark(s, { x, y, r: C.outer, inner: C.inner, kind: 'donut', ice: true });
+    later(() => {
+      end(); sfx('ice_burst');
+      const mid = (C.inner + C.outer) / 2;
+      for (let i = 0; i < 12; i++) s.later(i * 0.02, () => {
+        const a = i * Math.PI / 6, px = x + Math.cos(a) * mid, py = y + Math.sin(a) * mid * GROUND_SQUASH;
+        burst(s, 'frost-nova', px, py, { scale: 0.45, speed: 1.4 });
+        burst(s, 'ice-shatter', px, py, { scale: 0.6, speed: 1.4 });
+        scatter(s, px, py, FROST, 5, (C.outer - C.inner) / 2, 380);
+      });
+      for (const r of [C.inner, C.outer]) { ring(s, x, y, r, 0x5fbfff, 6, 0.85); ring(s, x, y, r, 0xffffff, 2, 0.7); }
+      const r = dist(x, y);
+      hurt(r > C.inner && r <= C.outer, C.damage, C.chill);
+    });
+  } else if (pattern === 'glacier_chase') {
+    const C = B.chase!;
+    const drop = (i: number) => {
+      if (!b.active) return;
+      act();
+      const px = hx(), py = hy();
+      mark(s, { x: px, y: py, r: C.radius, t: C.delay, max: C.delay, ice: true });
+      s.later(C.delay, () => {
+        if (!b.active) return;
+        iceSpikes(s, px, py, C.radius * 1.5);
+        burst(s, 'ice-shatter', px, py, { scale: C.radius * 3 / 187 });
+        crack(s, px, py, C.radius);
+        hurt(dist(px, py) <= C.radius, C.damage);
+        if (i === C.count - 1) end();
+      });
+      if (i < C.count - 1) s.later(C.gap, () => drop(i + 1));
+    };
+    drop(0);
+  } else {
+    const C = B.frost!, total = C.wolves + C.guards;
+    const spots = Array.from({ length: total }, (_, i) => {
+      const a = Math.PI * 2 * i / total;
+      return [clamp(x + Math.cos(a) * C.radius), clamp(b.y + Math.sin(a) * C.radius), i % 2 ? 'ice_guard' : 'frost_wolf'] as const;
+    });
+    for (const [px, py] of spots) mark(s, { x: px, y: py + 21, r: 18, ice: true });
+    later(() => {
+      end(); sfx('ice_burst');
+      burst(s, 'frost-nova', x, y, { scale: 1.1, flat: true });
+      for (const [px, py, type] of spots) if (s.foes.getLength() < W.max) spawnEnemy(s, type, px, py);
+      const speed = C.speed * STAGES.find(v => v.id === 'ice')!.boss.tempo;
+      for (let i = 0; i < C.count; i++) shoot(s, b.x, b.y, Math.PI * 2 * i / C.count, speed, C.damage * d.atk, C.chill);
+      // 시인성: 이번에 쏜 냉기탄만 청백 틴트·1.25배 (판정은 그대로)
+      for (const u of s.bullets.slice(-C.count)) if (u.chill) u.o.setTint(0xbfefff).setScale(1.25);
+    });
+  }
+}

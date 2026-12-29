@@ -1,0 +1,200 @@
+{
+  "elixirs": [
+    {"id":"snow_ginseng","name":"천년설삼","price":2000,"neigong":100,"reinc":0},
+    {"id":"fleeceflower","name":"만년하수오","price":8000,"neigong":400,"reinc":1},
+    {"id":"daehwandan","name":"대환단","price":25000,"neigong":1000,"reinc":2}
+  ],
+ "honwondan": {"price": 600, "max": 3, "heal": 0.55, "invuln": 2.5, "radius": 180},
+ "grades": [
+  {
+   "id": "common",
+   "name": "범품",
+   "mult": 1.0,
+   "color": "#9aa0a6",
+   "salvage": 1,
+   "weight": 48
+  },
+  {
+   "id": "fine",
+   "name": "명품",
+   "mult": 1.6,
+   "color": "#4caf50",
+   "salvage": 2,
+   "weight": 30
+  },
+  {
+   "id": "treasure",
+   "name": "보물",
+   "mult": 2.4,
+   "color": "#42a5f5",
+   "salvage": 4,
+   "weight": 14
+  },
+  {
+   "id": "rare",
+   "name": "귀물",
+   "mult": 2.8,
+   "color": "#ab47bc",
+   "salvage": 8,
+   "weight": 6
+  },
+  {
+   "id": "mythic",
+   "name": "신물",
+   "mult": 4.1,
+   "color": "#ffb300",
+   "salvage": 15,
+   "weight": 2
+  }
+ ],
+ "uniqueGrade": 3,
+ "bulkMaxGrade": 1,
+ "slots": [
+  {
+   "id": "weapon",
+   "label": "무기",
+   "stat": "dmg",
+   "statName": "공격력",
+   "base": 5,
+   "unit": "%",
+   "icon": "eq_weapon"
+  },
+  {
+   "id": "armor",
+   "label": "갑옷",
+   "stat": "hp",
+   "statName": "최대 체력",
+   "base": 15,
+   "unit": "",
+   "icon": "eq_armor"
+  },
+  {
+   "id": "glove",
+   "label": "장갑",
+   "stat": "crit",
+   "statName": "치명타율",
+   "base": 3,
+   "unit": "%",
+   "icon": "eq_glove"
+  },
+  {
+   "id": "boots",
+   "label": "신발",
+   "stat": "move",
+   "statName": "이동속도",
+   "base": 4,
+   "unit": "%",
+   "icon": "eq_boots"
+  }
+ ],
+ "enhance": {
+  "max": 10,
+  "per": 0.032
+ },
+ "enhanceRate": [100,95,85,75,65,55,45,35,25,18],
+ "enhancePenalty": [0,5,10,15,15],
+ "enhanceFloor": 12,
+ "shop": {
+  "box": 300,
+  "stone": 50
+ },
+ "boxWeights": [
+  48,
+  30,
+  14,
+  6,
+  2
+ ],
+ "bossWeights": [
+  20,
+  35,
+  28,
+  13,
+  4
+ ],
+ "unique": {
+  "weapon": {
+   "every": 6,
+   "damage": 21,
+   "speed": 260,
+   "life": 1,
+   "radius": 28
+  },
+  "armor": {
+   "radius": 64,
+   "damage": 26
+  },
+  "glove": {
+   "damage": 16.5
+  },
+  "boots": {
+   "radius": 26,
+   "life": 3,
+   "tick": 0.5,
+   "damage": 3,
+   "slow": 0.6
+  }
+ },
+ "templates": [
+    {"id": "relic_blood_dao", "slot": "weapon", "name": "혈마도", "minGrade": "mythic", "unique": "relic_blood_dao", "uniqueDesc": "흡혈 참격: 치명타 시 체력 0.5% 회복 (3초)", "relic": true},
+    {"id": "relic_dragon_armor", "slot": "armor", "name": "청룡비늘갑", "minGrade": "mythic", "unique": "relic_dragon_armor", "uniqueDesc": "청룡 반격: 피격 시 충격파 (12초)", "relic": true},
+    {"id": "relic_flame_gauntlet", "slot": "glove", "name": "화운수갑", "minGrade": "mythic", "unique": "relic_flame_gauntlet", "uniqueDesc": "화운 파동: 8회마다 화염파, 피해·범위+3%", "relic": true},
+    {"id": "relic_wind_boots", "slot": "boots", "name": "축지신행화", "minGrade": "mythic", "unique": "relic_wind_boots", "uniqueDesc": "신행 일격: 이동기 후 가속·확정 치명 (9초)", "relic": true},
+  {
+   "id": "wp_iron",
+   "slot": "weapon",
+   "name": "청강검",
+   "minGrade": "common"
+  },
+  {
+   "id": "wp_jaha",
+   "slot": "weapon",
+   "name": "자하청명검",
+   "minGrade": "rare",
+   "unique": "jaha_wave",
+   "uniqueDesc": "6타마다 전방 검파 발사"
+  },
+  {
+   "id": "ar_cloth",
+   "slot": "armor",
+   "name": "흑포무복",
+   "minGrade": "common"
+  },
+  {
+   "id": "ar_hyunmu",
+   "slot": "armor",
+   "name": "현무흑철갑",
+   "minGrade": "rare",
+   "unique": "hyunmu_burst",
+   "uniqueDesc": "피격 시 주변 강기 폭발 (4초)"
+  },
+  {
+   "id": "gl_leather",
+   "slot": "glove",
+   "name": "철사수갑",
+   "minGrade": "common"
+  },
+  {
+   "id": "gl_chunroe",
+   "slot": "glove",
+   "name": "천뢰수갑",
+   "minGrade": "rare",
+   "unique": "chunroe_bolt",
+   "uniqueDesc": "치명타 시 해당 적에게 낙뢰 (1.5초)"
+  },
+  {
+   "id": "bt_cloth",
+   "slot": "boots",
+   "name": "운보화",
+   "minGrade": "common"
+  },
+  {
+   "id": "bt_dapseol",
+   "slot": "boots",
+   "name": "답설무흔화",
+   "minGrade": "rare",
+   "unique": "dapseol_frost",
+   "uniqueDesc": "대시 경로에 서리 장판 생성 (4지역 빙판 디버프 면역)"
+  }
+ ]
+}

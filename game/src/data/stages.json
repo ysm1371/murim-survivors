@@ -1,0 +1,98 @@
+[
+ {
+  "id": "bamboo",
+  "name": "유령 죽림",
+  "tile": "tile_bamboo",
+  "info": "부적 강시의 숲\n보스: 죽림 시왕",
+  "hpMult": 1,
+  "rate": 1,
+  "talk": "stage1",
+  "atkMult": 1,
+  "speedMult": 1,
+  "boss": {
+   "hp": 1,
+   "atk": 1,
+   "tempo": 1
+  }
+ },
+ {
+  "id": "canyon",
+  "name": "녹림 협곡",
+  "tile": "tile_canyon",
+  "info": "산채 봉화대를 부숴라\n보스: 녹림 채주",
+  "hpMult": 1.8,
+  "rate": 1.2,
+  "talk": "stage2",
+  "beacon": {
+   "first": 30,
+   "interval": 45,
+   "max": 2,
+   "hp": 60,
+   "radius": 130,
+   "damage": 80,
+   "silver": [
+    40,
+    60
+   ],
+   "stones": 1
+  },
+  "atkMult": 1.4,
+  "speedMult": 1.12,
+  "boss": {
+   "hp": 1.6,
+   "atk": 1.4,
+   "tempo": 1.1
+  }
+ },
+ {
+  "id": "battlefield",
+  "name": "정마 혈전터",
+  "tile": "tile_blood",
+  "info": "혈기 구슬이 깃든 전장\n보스: 혈전 마장",
+  "hpMult": 2.65,
+  "rate": 2.0,
+  "talk": "stage3",
+  "orb": {
+   "chance": 0.018,
+   "seconds": 8,
+   "dmg": 0.25,
+   "atkSpeed": 0.15,
+   "max": 3,
+   "cooldown": 4
+  },
+  "atkMult": 1.9,
+  "speedMult": 1.22,
+  "boss": {
+   "hp": 1.8,
+   "atk": 1.8,
+   "tempo": 1.25
+  }
+ },
+ {
+  "id": "ice",
+  "name": "북해 빙원",
+  "tile": "tile_ice",
+  "info": "눈보라와 화로의 설원\n보스: 북해빙궁주 백야",
+  "talk": "stage4",
+  "hpMult": 3.6,
+  "atkMult": 2.35,
+  "speedMult": 1.28,
+  "rate": 2.3,
+  "boss": {
+   "hp": 2.2,
+   "atk": 2.1,
+   "tempo": 1.32
+  },
+  "blizzard": {
+   "interval": 50,
+   "duration": 12,
+   "suraInterval": 35,
+   "suraDuration": 14,
+   "braziers": 3,
+   "suraBraziers": 2,
+   "warmRadius": 95,
+   "warmDuration": 6,
+   "dimDuration": 25
+  }
+ }
+]

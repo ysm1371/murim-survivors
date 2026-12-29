@@ -1,0 +1,102 @@
+import { rollScroll } from './scroll';
+import { relicCrit } from './relics';
+import { sfx } from './audio';
+import { safePlay } from './anim';
+import D from '../data/game.json';
+import FX from '../data/fx.json';
+import STAGES from '../data/stages.json';
+import DROPS from '../data/drops.json';
+import W from '../data/waves.json';
+import { breakBox, collectAll, drop, dropMobSilver } from './drops';
+import { onCrit } from './gear';
+import { deathFx, impact, react } from './juice';
+import { burst, scatter } from './vfx';
+import { bodyY, footY } from './ground';
+import { FONT, view } from './screen';
+import type Battle from '../scenes/Battle';
+import type { Sprite } from '../scenes/Battle';
+
+export type FxName = keyof typeof FX;
+
+export function fx(s: Battle, name: FxName, x: number, y: number, life = 0) {
+  const m = FX[name];
+  const e = s.add.sprite(x, y, `fx_${name}`).setOrigin(m.px / m.w, m.py / m.h).setDepth(7).setAlpha(0.76);
+  if (!s.textures.exists(`fx_${name}`)) e.setVisible(false);
+  // 재생할 수 없으면 animationcomplete가 오지 않으므로 시간으로 제거
+  const playing = safePlay(e, `fx_${name}`);
+  if (life || !playing) s.later(life || 0.2, () => e.destroy()); else e.once('animationcomplete', () => e.destroy());
+  return e;
+}
+
+/** src: 피해를 준 무공 id (결과창 집계용) */
+/** quiet: 지속 피해(점멸·타격 이펙트 없음). canCrit은 따로 지정 가능 */
+export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = false, canCrit = !quiet) {
+  if (!f.active || s.over) return;
+  const prop = f.getData('prop');
+  const sure = canCrit && !prop && s.windCrit;
+  if (sure) s.windCrit = false;
+  const crit = sure || (canCrit && Math.random() < s.stats.crit + s.passive('inner_eye'));
+  const orb = STAGES.find(x => x.id === s.stage)!.orb;
+  const frost = f.getData('chill') > 0 ? 1 + Math.min(0.3, s.passive('frost_heart') * 2) : 1;
+  const dmg = Math.round(amount * frost * (orb && s.buff > 0 ? 1 + orb.dmg : 1) * s.stats.dmg * (s.mastery[src]?.dmg ?? 1) * (crit ? D.player.critMult + (s.stats.critDmg ?? 0) + s.passive('inner_eye') * 2.4 : 1));
+  const hp = f.getData('hp');
+  if (prop) {
+    react(s, f);
+    // 목함·봉화대를 가까이서 때리면 공격 동작
+    if (!quiet && !src.startsWith('gear_') && Math.hypot(f.x - s.hero.x, bodyY(f) - s.hero.y) < 100) s.swing(Math.atan2(bodyY(f) - s.hero.y, f.x - s.hero.x));
+    f.setData('hp', hp - dmg); if (hp - dmg <= 0) breakBox(s, f); return;
+  }
+  const dealt = Math.min(dmg, hp);
+  s.damage[src] = (s.damage[src] ?? 0) + dealt;
+  if (f === s.boss) s.bossBy[src] = (s.bossBy[src] ?? 0) + dealt;
+  // 120마리 상황을 위해 동시 표시 수 제한
+  if (!quiet) { react(s, f, src === 'samjae_array' || src === 'flame_aura' ? 0.55 : 1); sfx(crit ? 'crit' : 'hit'); }
+  if (crit) { s.tally.crit++; impact(s); relicCrit(s); }
+  if ((!quiet || crit) && s.fxCount < 16) {
+    s.fxCount++;
+    fx(s, crit ? 'crit-hit' : 'hit-spark', f.x, bodyY(f)).setScale(crit ? 0.42 : 0.7).once('destroy', () => s.fxCount--);
+  }
+  if (s.textCount < 40) {
+    s.textCount++;
+    const t = s.add.text(f.x, bodyY(f) - 20, crit ? `${dmg}!` : `${dmg}`, { fontFamily: FONT, resolution: view.res, fontSize: crit ? '18px' : '13px', fontStyle: crit ? 'bold' : 'normal', color: crit ? '#ffb020' : '#ffe28a', stroke: crit ? '#7a2408' : '#000', strokeThickness: crit ? 3 : 2 }).setOrigin(0.5).setDepth(10);
+    if (crit) s.tweens.add({ targets: t.setScale(1.4), scale: 1, duration: 120, ease: 'Quad.easeOut' });
+    s.tweens.add({ targets: t, y: t.y - 18, alpha: 0, duration: 450, onComplete: () => { s.textCount--; t.destroy(); } });
+  }
+  f.setData('hp', hp - dmg);
+  if (f.getData('dummy')) s.dpsLog.push([s.time_, dmg]);
+  if (crit) onCrit(s, f);
+  if (hp - dmg > 0) return;
+  const boss = f === s.boss;
+  // 혈해멸절도: 출혈 중 죽으면 주변 68px 혈폭발(60%), 연쇄
+  if (f.getData('bleedTill') > s.time_) {
+    const o = s.owned.find(o => o.id === 'blood_sea');
+    if (o) {
+      const x = f.x, y = bodyY(f), dmg2 = f.getData('bleedHit') * 0.6;
+      s.later(0.1, () => {
+        burst(s, 'dark-explosion', x, y + 16, { scale: 0.5 * s.stats.area, tint: 0xc81428, from: 6, speed: 2.4, ms: 480 });
+        scatter(s, x, y, [0xd81828, 0x7a0c1c], 10, 68 * s.stats.area, 380);
+        for (const e of [...s.foes.getChildren()] as Sprite[]) if (Math.hypot(e.x - x, bodyY(e) - y) <= 68 * s.stats.area + 12) hit(s, e, dmg2, 'blood_sea', true);
+      });
+    }
+  }
+  s.kills++; s.siphon(); s.killsBy[src] = (s.killsBy[src] ?? 0) + 1;
+  if (f.getData('type') === 'jiangshi') s.jiangshi++;
+  const fy = footY(f);
+  drop(s, 'xp', f.x, fy);
+  if (boss) s.tally.boss++;
+  if (boss) drop(s, 'silver', f.x, fy, DROPS.bossSilver * s.stats.silver); else dropMobSilver(s, f.x, fy);
+  if (!boss && orb && Math.random() < orb.chance) drop(s, 'orb', f.x - 8, fy);
+  if (!boss) deathFx(s, f);
+  if (!boss && f.getData('elite')) { const red = f.getData('eliteTier') === 2; drop(s, 'xp', f.x + 6, fy, W.elite.xp * (red ? 3 : 1)); dropMobSilver(s, f.x - 16, fy); if (red) drop(s, 'silver', f.x + 16, fy, 5 * s.stats.silver); }
+  if (boss) rollScroll(s, 'boss', f.x, fy);
+  else if (f.getData('elite')) rollScroll(s, f.getData('eliteTier') >= 2 ? 'red' : 'green', f.x + 10, fy);
+  const tier: number = boss ? f.getData('tier') ?? 0 : 0;
+  if (tier) {
+    const E = W.endless.boss;
+    drop(s, 'stone', f.x + 14, fy, E.stones + tier);
+    drop(s, 'silver', f.x - 14, fy, DROPS.bossSilver * E.silver * tier * s.stats.silver);
+    s.bonusNeigong += E.neigong * tier;
+  }
+  f.destroy();
+  if (boss) { collectAll(s); s.bossDown(); }
+}
