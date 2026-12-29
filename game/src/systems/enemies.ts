@@ -18,6 +18,8 @@ import { rollElite, type EliteTier } from './elite';
 import { mode } from './levels';
 import I from '../data/items.json';
 const S = I.unique.boots.slow;
+/** 흑마기 연기: 칠흑 · 심자색 · 혈자홍 */
+const MIASMA = [0x12061c, 0x8c28ff, 0xd81858];
 interface Ranged { range: number; aim: number; cooldown: number; speed: number; damage: number }
 interface Charge { range: number; aim: number; speed: number; time: number; cooldown: number }
 interface Kind { hp: number; speed: number; damage: number; reach?: number; leapVault?: boolean; ranged?: Ranged; charge?: Charge; kbRes?: number; chillOnHit?: number; frostTrail?: boolean; spikeCast?: SpikeCast }
@@ -29,9 +31,10 @@ export type EnemyType = keyof typeof E.types;
 
 export function spawnEnemy(s: Battle, type: EnemyType, x: number, y: number, opt: { elite?: boolean; swift?: boolean; hp?: number; tier?: EliteTier } = {}) {
   const k = E.types[type] as Kind, d = difficulty(s.time_, s.endless), rolled = s.training ? 0 : rollElite(s.time_, s.endless, mode.sura);
-  const tier = (opt.tier ?? (opt.elite ? Math.max(1, rolled) : rolled)) as EliteTier, el = tier ? E.elites[String(tier) as '1' | '2'] : undefined;
+  const tier = (opt.tier ?? (opt.elite ? Math.max(1, rolled) : rolled)) as EliteTier, el = tier ? E.elites[String(tier) as '1' | '2' | '3'] : undefined;
+  const endlessHp = (el as { endlessHp?: number } | undefined)?.endlessHp;
   const st = STAGES.find(x => x.id === s.stage)!;
-  const mult = st.hpMult * lateMult(s.time_) * d.hp * ((s.endless && tier === 2 ? E.elites['2'].endlessHp : el?.hp) ?? 1) * (opt.hp ?? 1);
+  const mult = st.hpMult * lateMult(s.time_) * d.hp * ((s.endless ? endlessHp ?? el?.hp : el?.hp) ?? 1) * (opt.hp ?? 1);
   const spd = d.speed * st.speedMult * (opt.swift ? W.swift : 1) * (el?.speed ?? 1), atk = d.atk * st.atkMult * (el?.damage ?? 1), size = el?.scale ?? 1;
   const f = s.add.sprite(x, y, type).setDepth(3).setScale(size);
   s.foes.add(f);
@@ -128,6 +131,14 @@ export function updateEnemies(s: Battle, dt: number) {
       const lift = footY(f) - f.y;
       const line = take(s, 'px', () => s.add.line(0, 0, x0, y0 + lift, f.x, f.y + lift, 0xd6f4ff).setOrigin(0, 0).setLineWidth(1).setDepth(DEPTH_GROUND_FX));
       if (line) s.tweens.add({ targets: line, alpha: 0, delay: 250, duration: 400, onComplete: () => line.destroy() });
+    }
+    // 흑마기 정예: 화면 안에서만 몸통·발밑의 마기 연기가 피어오름
+    if (d.eliteTier === 3 && view.contains(f.x, f.y) && (d.miasmaT = (d.miasmaT ?? 0) - dt) <= 0) {
+      d.miasmaT = 0.15;
+      for (let i = 0; i < 2; i++) {
+        const y = i ? footY(f) : f.y;
+        px(s, f.x + Phaser.Math.FloatBetween(-0.3, 0.3) * f.displayWidth, y, Phaser.Utils.Array.GetRandom(MIASMA), Phaser.Math.Between(-6, 6), -Phaser.Math.Between(14, 26), 420, Phaser.Math.Between(3, 4))?.setDepth(depthAt(footY(f)) + 0.001);
+      }
     }
     f.setDepth(depthAt(footY(f)));
     f.setFlipX(f.x > h.x);

@@ -399,7 +399,15 @@ export default class Battle extends Phaser.Scene {
     for (const p of this.pickups) if (p.kind !== 'xp') { const w = SHADOW_W[p.kind]; g.fillEllipse(p.o.x, p.o.y + 0.5, w, w * 0.3); }
     for (const f of this.foes.getChildren() as Sprite[]) {
       const prop = f.getData('prop'), tier = f.getData('eliteTier');
-      if (tier) {
+      if (tier === 3) {
+        // 흑마기: 칠흑 확산 원 + 자색 외곽 링 + 맥동하는 혈자홍 내곽 링
+        const rw = f.displayWidth, foot = footY(f), sq = GROUND_SQUASH, top = f.y - f.displayHeight / 2 - 6;
+        g.fillStyle(0x0e0418, 0.48).fillEllipse(f.x, foot, rw * 1.55, rw * 1.55 * sq);
+        g.lineStyle(2.5, 0x9922ff, 1).strokeEllipse(f.x, foot, rw * 1.3, rw * 1.3 * sq);
+        g.lineStyle(1.5, 0xff2060, 0.6 + 0.3 * Math.sin(this.time_ * 8)).strokeEllipse(f.x, foot, rw * 0.95, rw * 0.95 * sq);
+        g.fillStyle(0x000000, 1).fillRect(f.x - 17, top, 34, 4).fillStyle(0xc840ff, 1).fillRect(f.x - 17, top, 34 * Math.max(0, f.getData('hp') / f.getData('maxHp')), 4);
+        g.fillStyle(0x000000, 0.45);
+      } else if (tier) {
         const rw = f.displayWidth, color = tier === 2 ? 0xff2030 : 0x3dff7a, foot = footY(f);
         g.lineStyle(2, color, 0.9).strokeEllipse(f.x, foot, rw, rw * 0.4);
         if (tier === 2) {

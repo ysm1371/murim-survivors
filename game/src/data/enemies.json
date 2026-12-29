@@ -273,6 +273,16 @@
    "scale": 1.55,
    "tint": 16732256,
    "ring": 16719920
+  },
+  "3": {
+   "hp": 18,
+   "endlessHp": 11,
+   "damage": 3.2,
+   "speed": 1.24,
+   "kbRes": 0.92,
+   "scale": 1.72,
+   "tint": 9198312,
+   "ring": 10035967
   }
  },
  "bossScale": {

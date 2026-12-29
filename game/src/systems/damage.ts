@@ -89,7 +89,15 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
   if (boss) drop(s, 'silver', f.x, fy, DROPS.bossSilver * s.stats.silver); else dropMobSilver(s, f.x, fy);
   if (!boss && orb && Math.random() < orb.chance) drop(s, 'orb', f.x - 8, fy);
   if (!boss) deathFx(s, f);
-  if (!boss && f.getData('elite')) { const red = f.getData('eliteTier') === 2; drop(s, 'xp', f.x + 6, fy, W.elite.xp * (red ? 3 : 1)); dropMobSilver(s, f.x - 16, fy); if (red) drop(s, 'silver', f.x + 16, fy, 5 * s.stats.silver); }
+  if (!boss && f.getData('elite')) {
+    const tier = f.getData('eliteTier');
+    drop(s, 'xp', f.x + 6, fy, W.elite.xp * (tier === 3 ? 6 : tier === 2 ? 3 : 1));
+    dropMobSilver(s, f.x - 16, fy);
+    if (tier === 3) {
+      drop(s, 'silver', f.x + 16, fy, 12 * s.stats.silver);
+      if (Math.random() < 0.35) drop(s, 'stone', f.x, fy, 1);
+    } else if (tier === 2) drop(s, 'silver', f.x + 16, fy, 5 * s.stats.silver);
+  }
   if (boss) rollScroll(s, 'boss', f.x, fy);
   else if (f.getData('elite')) rollScroll(s, f.getData('eliteTier') >= 2 ? 'red' : 'green', f.x + 10, fy);
   const tier: number = boss ? f.getData('tier') ?? 0 : 0;
