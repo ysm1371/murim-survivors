@@ -8,7 +8,7 @@ const passed = (list: number[], realm: number) => list.filter(r => realm >= r).l
 /** 경지 보너스: 보유 스킬 레벨 +N */
 export const realmPlus = (realm: number) => passed(META.unlock.plus, realm);
 export const maxOf = (id: string) => SKILLS.some(k => k.id === id && !k.act) ? D.growth.passiveMaxLevel : D.growth.maxLevel;
-export const mergeLevelOf = (_realm?: number) => D.growth.mergeLevel;
+export const mergeLevelOf = (realm = 1) => Math.max(3, D.growth.mergeLevel - passed(META.unlock.mergeDown, realm));
 /** "Lv.4/9 (기본2+경지2)" */
 export const lvText = (id: string, level: number, plus: number) => `Lv.${level}/${maxOf(id)}${plus ? ` (기본${level - plus}+경지${plus})` : ''}`;
 

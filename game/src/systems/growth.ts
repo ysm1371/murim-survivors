@@ -11,7 +11,8 @@ export interface Owned { id: string; level: number; power: number; cd: number; t
 export interface Choice { kind: 'merge' | 'up' | 'skill' | 'heal'; id: string; rank: string; mult: number; color: string; extra?: number }
 export const needXp = (lv: number) => 5 + lv * 4;
 export const nameOf = (id: string) => (SKILLS.find(k => k.id === id) ?? MERGES.find(m => m.id === id))?.name
-  ?? ITEMS.templates.find(t => t.unique && `gear_${t.slot}` === id)?.name
+  ?? (id === 'gear_dragon' ? '청룡비늘갑' : id === 'gear_flame' ? '화운수갑' : undefined)
+  ?? ITEMS.templates.find(t => !('relic' in t) && t.unique && `gear_${t.slot}` === id)?.name
   ?? (id === 'beacon' ? '봉화 폭발' : id);
 const G = D.growth;
 

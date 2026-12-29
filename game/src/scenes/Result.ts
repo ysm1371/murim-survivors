@@ -26,7 +26,7 @@ export default class Result extends Menu {
     const rows = Object.entries(r.damage).sort((a, b) => b[1] - a[1]);
     const ox = (w - (wide ? 640 : 360)) / 2, bw = wide ? 290 : 320, x = ox + (wide ? 16 : 20), top = wide ? 74 : 92;
     const step = Math.min(34, ((wide ? 220 : 250)) / Math.max(1, rows.length));
-    const iconOf = (id: string) => id.startsWith('gear_') ? `eq_${id.slice(5)}` : id === 'beacon' ? 'prop_beacon' : id;
+    const iconOf = (id: string) => id === 'gear_dragon' ? 'relic_dragon_armor' : id === 'gear_flame' ? 'relic_flame_gauntlet' : id.startsWith('gear_') ? `eq_${id.slice(5)}` : id === 'beacon' ? 'prop_beacon' : id;
     rows.forEach(([id, v], i) => {
       const y = top + i * step, size = Math.min(24, step - 2);
       this.icon(x - 4 + size / 2, y + 2, iconOf(id), size);
