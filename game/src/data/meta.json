@@ -66,12 +66,19 @@
      "name": "체력",
      "per": 7,
      "unit": "",
-     "max": 30
+     "max": 25
     },
     {
      "id": "crit",
      "name": "치명",
      "per": 1,
+     "unit": "%",
+     "max": 10
+    },
+    {
+     "id": "armorPen",
+     "name": "방어무시",
+     "per": 0.8,
      "unit": "%",
      "max": 10
     }
@@ -92,7 +99,7 @@
      "name": "범위",
      "per": 1.5,
      "unit": "%",
-     "max": 30
+     "max": 25
     }
    ]
   },
