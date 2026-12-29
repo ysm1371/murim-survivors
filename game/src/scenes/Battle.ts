@@ -178,8 +178,11 @@ export default class Battle extends Phaser.Scene {
   }
   cycleSpeed() {
     const list = this.training ? D.trainingSpeeds : D.speeds;
-    this.speed = list[(list.indexOf(this.speed) + 1) % list.length];
-    this.anims.globalTimeScale = this.tweens.timeScale = this.speed;
+    this.setSpeed(list[(list.indexOf(this.speed) + 1) % list.length]);
+  }
+  setSpeed(v: number) {
+    this.speed = v;
+    this.anims.globalTimeScale = this.tweens.timeScale = v;
   }
   /** 쿨다운·체공 중 직전 입력은 0.15초 동안 기억 */
   /** 공격 방향을 보고 0.22초 휘두름. 이동은 계속되며 대시·점프·피격 동작이 우선 */

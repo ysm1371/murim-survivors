@@ -24,7 +24,7 @@ import type { Sprite } from '../scenes/Battle';
 
 export type { Mark } from './telegraph';
 export interface BossCfg {
-  key: string; name: string; hp: number; speed: number; damage: number; sizeMult: number; telegraph: number; interval: number; patterns: string[];
+  key: string; name: string; line?: string; hp: number; speed: number; damage: number; sizeMult: number; telegraph: number; interval: number; patterns: string[];
   leap?: { radius: number; damage: number }; summon?: { count: number; radius: number; type: string; extraType?: string; extraCount?: number };
   ring?: { count: number; speed: number; damage: number }; fan?: { radius: number; arc: number; damage: number };
   dash?: { count: number; length: number; width: number; time: number; damage: number }; cross?: { length: number; width: number; damage: number };
@@ -90,7 +90,9 @@ export function spawnBoss(s: Battle, tier = 0) {
     kb: 0, burn: 0, burnDps: 0, burnTick: 0, burnSrc: '', bladeT: 0, casting: false, next: 2, pattern: 0, move: null, spawnedAt: s.time_ });
   safePlay(f, B.key);
   s.boss = f;
-  s.bossWarn = s.time_ + 2.5;
+  s.setSpeed(1);
+  s.bossWarn = 0;
+  s.events.emit('boss-cutin', { key: B.key, name, line: B.line ?? '', stage: s.stage, tier });
   sfx('boss');
 }
 

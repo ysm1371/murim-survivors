@@ -44,8 +44,6 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
   const speed = button(20, '1x', () => { s.cycleSpeed(); speed.t.setText(`${s.speed}x`); });
   const aim = button(20, '자동', () => { s.controls.manual = !s.controls.manual; aim.t.setText(s.controls.manual ? '수동' : '자동'); });
 
-  const warnIcon = ui.add.image(0, 0, 'ui_oni').setScale(2).setVisible(false);
-  const warnText = ui.add.text(0, 0, '보스 출현', { fontFamily: FONT, resolution: view.res, fontSize: '18px', color: '#ff5a5a', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setVisible(false);
   const despText = ui.add.text(0, 0, '백야가 절대영도 서리폭풍을 일으킵니다!\n화로로 피하십시오!', { fontFamily: FONT, resolution: view.res, fontSize: '15px', align: 'center', color: '#dff6ff', backgroundColor: '#06223fcc', padding: { x: 10, y: 8 }, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(5).setVisible(false);
   const seaText = ui.add.text(0, 0, '혈전 마장이 혈해 대폭발을 일으킵니다!', { fontFamily: FONT, resolution: view.res, fontSize: '14px', align: 'center', color: '#ffd0d0', backgroundColor: '#3f060ccc', padding: { x: 10, y: 8 }, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(5).setVisible(false);
   const bossFrame = ui.add.nineslice(0, 0, 'ui_bar', 0, 420, 32, 16, 16, 16, 16).setScale(0.5).setVisible(false).setDepth(1);
@@ -65,7 +63,53 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
   const pill = ui.add.image(0, 19, 'item_honwondan').setDisplaySize(22, 22).setDepth(1);
   const scIcon = ui.add.image(0, 0, 'item_secret_scroll').setDisplaySize(18, 18).setDepth(1);
   const scText = ui.add.text(0, 0, '', { fontFamily: FONT, resolution: view.res, fontSize: '12px', color: '#ffd35a', stroke: '#000', strokeThickness: 3 }).setDepth(1);
+  // 보스 출몰 컷인: 입력을 받지 않는 오버레이라 게임과 조작은 그대로 진행
+  let cutin: Phaser.GameObjects.Container | undefined;
+  const clearCutin = () => {
+    if (!cutin) return;
+    ui.tweens.killTweensOf(cutin);
+    cutin.destroy();
+    cutin = undefined;
+  };
+  const showCutin = (info: { key: string; name: string; line: string; stage: string; tier: number }) => {
+    clearCutin();
+    const { w, h } = area(), a = safeArea(ui.scale), k = settings.uiScale, full = view.w / k, x0 = -a.l / k;
+    const color = ({ bamboo: 0x48d8b0, canyon: 0xffa030, battlefield: 0xe02838, ice: 0x70d8ff } as Record<string, number>)[info.stage] ?? 0x48d8b0;
+    // 넓은 화면에서는 가운데 520px 안에 배치. 글자는 포트레이트(폭 141px) 바깥에서 시작
+    const block = Math.min(w, 520), left = (w - block) / 2, cx = left + 74, tx = left + 148, tw = block - 156;
+    // 좌우 24px 여유: 드리프트 중에도 배너 끝이 드러나지 않음
+    const bx = x0 - 24, bw = full + 48;
+    const g = ui.add.graphics().fillStyle(0x0b0c12, 0.86).fillRect(bx, -42, bw, 84)
+      .fillStyle(color).fillRect(bx, -42, bw, 2).fillRect(bx, 40, bw, 2);
+    for (let i = 0; i < 7; i++) {
+      const x = bx + bw * (i + 0.5) / 7;
+      g.lineStyle(i % 2 ? 1 : 2, color, i % 2 ? 0.35 : 0.2).lineBetween(x, 38, x + 46, -38);
+    }
+    g.fillStyle(color, 0.22).fillCircle(cx, 0, 39)
+      .fillStyle(color, 0.16).fillPoints([{ x: cx - 62, y: 40 }, { x: cx - 8, y: -40 }, { x: cx + 40, y: -40 }, { x: cx - 14, y: 40 }] as Phaser.Math.Vector2[], true);
+    const parts: Phaser.GameObjects.GameObject[] = [g];
+    // 64×64 시트의 위 44px만 잘라 확대. 잘린 밑면을 배너 아래선에 맞춤
+    if (ui.textures.exists(info.key)) parts.push(ui.add.image(cx, 40, info.key, 0).setCrop(0, 0, 64, 44).setOrigin(0.5, 44 / 64).setScale(2.2));
+    const text = (y: number, str: string, size: number, fill: string, extra: Phaser.Types.GameObjects.Text.TextStyle = {}) =>
+      ui.add.text(tx, y, str, { fontFamily: FONT, resolution: view.res, fontSize: `${size}px`, color: fill, ...extra });
+    const sub = text(-36, info.tier ? '강화 보스 출현' : '강적 출현', 10, `#${color.toString(16).padStart(6, '0')}`);
+    const name = text(-23, info.name, 17, '#ffe28a', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4 });
+    name.setScale(Math.min(1, tw / name.width));
+    parts.push(sub, name);
+    if (info.line) parts.push(text(4, `"${info.line}"`, 11, '#eef4ff', { stroke: '#000', strokeThickness: 3, wordWrap: { width: tw } }));
+    cutin = ui.add.container(-full, h * 0.34, parts).setDepth(20);
+    ui.tweens.chain({ targets: cutin, tweens: [
+      { x: 0, duration: 170, ease: 'Cubic.easeOut' },
+      { x: 12, duration: 1250, ease: 'Linear' },
+      { x: full, alpha: 0, duration: 260, ease: 'Cubic.easeIn' },
+    ], onComplete: () => clearCutin() });
+  };
+  s.events.on('boss-cutin', showCutin);
+  ui.events.once('shutdown', () => s.events.off('boss-cutin', showCutin));
+
   const draw = () => {
+    const sp = `${s.speed}x`;
+    if (speed.t.text !== sp) speed.t.setText(sp);
     const { w, h } = area(), sec = Math.floor(s.time_);
     top.setText(`Lv.${s.level}${s.level >= maxLv() ? ' (MAX)' : ''}  ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}  처치 ${s.kills}  은자 ${Math.floor(s.silver)}${s.boss ? '  · 보스전' : ''}${mode.sura ? '  [수라]' : ''}`);
     pill.setVisible(!s.honwonUsed && load().honwondan > 0);
@@ -102,8 +146,6 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     });
     pie(w - 55, h - 75, 28, s.dashCd / s.dashMax);
     pie(w - 122, h - 42, 28, s.jumpCd / (D.player.jumpCooldown * s.cdMult));
-    const warn = s.time_ < s.bossWarn && Math.floor(s.time_ * 6) % 3 !== 0;
-    warnIcon.setVisible(warn).setPosition(w / 2, h * 0.3); warnText.setVisible(warn).setPosition(w / 2, h * 0.3 + 46);
     // 예고 1.2초 + 폭풍 초반까지 배너 유지
     despText.setVisible(!!s.ice && (s.ice.despWait > 0 || s.ice.desp > 2.2)).setPosition(w / 2, h * 0.42);
     const b = s.boss;

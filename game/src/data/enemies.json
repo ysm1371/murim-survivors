@@ -105,6 +105,7 @@
   "bamboo": {
    "key": "boss_siwang",
    "name": "죽림 시왕",
+   "line": "천 년의 원혼이여, 산 자의 숨결을 끊어라.",
    "hp": 2200,
    "speed": 30,
    "damage": 18,
@@ -139,6 +140,7 @@
    "interval": 2.5,
    "key": "boss_nokrim",
    "name": "녹림 채주",
+   "line": "네 목숨값으로 이 산채의 술잔을 채워주마!",
    "hp": 3000,
    "patterns": [
     "fan",
@@ -171,6 +173,7 @@
    "interval": 2.5,
    "key": "boss_blood",
    "name": "혈전 마장",
+   "line": "피로 물든 전장에서 살아 나갈 생각 마라!",
    "hp": 4500,
    "patterns": [
     "cross",
@@ -206,6 +209,7 @@
   "ice": {
    "key": "boss_ice",
    "name": "북해빙궁주 백야",
+   "line": "만년설 아래 영원히 얼어붙어라.",
    "hp": 6000,
    "speed": 40,
    "damage": 24,

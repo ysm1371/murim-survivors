@@ -35,6 +35,30 @@ export default class Boot extends Phaser.Scene {
       font.then(() => document.fonts?.ready).then(() => game.scene.getScenes(true).forEach(sc => sc.children.list.forEach(redraw)));
     });
   }
+  /** 프레임 바깥 1px에 빙청색 윤곽선을 덧그려 시트를 다시 등록 (본체 픽셀은 그대로) */
+  addFrostRim(key: string, fw: number, fh: number) {
+    const img = this.textures.get(key).getSourceImage() as HTMLImageElement, w = img.width, h = img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const c = canvas.getContext('2d')!;
+    c.drawImage(img, 0, 0);
+    const src = c.getImageData(0, 0, w, h).data, out = c.getImageData(0, 0, w, h);
+    const cols = Math.floor(w / fw);
+    for (let i = 0; i < cols; i++) {
+      // 이웃 검사는 프레임 안에서만 해서 옆 프레임으로 번지지 않게 함
+      const solid = (x: number, y: number) => x >= 0 && x < fw && y >= 0 && y < fh && src[(y * w + i * fw + x) * 4 + 3] > 128;
+      for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+        const p = (y * w + i * fw + x) * 4;
+        if (src[p + 3] === 0 && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) out.data.set([170, 224, 255, 130], p);
+      }
+    }
+    c.putImageData(out, 0, 0);
+    this.textures.remove(key);
+    const t = this.textures.createCanvas(key, w, h)!;
+    t.getContext().drawImage(canvas, 0, 0);
+    for (let i = 0; i < cols; i++) t.add(i, 0, i * fw, 0, fw, fh);
+    t.refresh();
+  }
   build(list = ASSETS.filter(a => !later(a.key)), first = true) {
     if (first)
     for (const [k, f] of Object.entries(FX)) {
@@ -67,6 +91,11 @@ export default class Boot extends Phaser.Scene {
       } else if (!ANIMS.some(x => x[1] === a.key) && this.textures.get(a.key).frameTotal > 2) {
         this.anims.create({ key: a.key, frames: this.anims.generateFrameNumbers(a.key, {}), frameRate: 8, repeat: -1 });
       }
+    }
+    // 서리 늑대는 4지역 바닥에 묻히므로 애니메이션을 만들기 전에 윤곽선을 한 번 입힘
+    if (list.some(a => a.key === 'frost_wolf') && this.textures.exists('frost_wolf')) {
+      const img = this.textures.get('frost_wolf').getSourceImage();
+      if (img.width >= 192 && img.height >= 48) this.addFrostRim('frost_wolf', 48, 48);
     }
     for (const [key, tex, start, end, frameRate, repeat] of ANIMS) {
       // 파일이 없거나 프레임이 모자라면 건너뜀(임시 도형 사용)
