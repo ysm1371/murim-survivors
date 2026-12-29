@@ -1,0 +1,29 @@
+// 심법 계산·효과: Battle의 siphon() · passive() · syncFrost() · hurt()가 위임
+import SKILLS from '../../data/skills.json';
+import type Battle from '../../scenes/Battle';
+import type { Sprite } from '../../scenes/Battle';
+import { passivePower } from '../levels';
+
+export function passiveValue(s: Battle, id: string): number {
+  const base = SKILLS.find(k => k.id === id)!.value!;
+  return s.owned.reduce((sum, o) => sum + base * s.mastery[id].passive * ((o.id === id ? passivePower(o) : 0) + (o.inherit?.[id] ?? 0)), 0);
+}
+export function siphon(s: Battle) {
+  const o = s.owned.find(o => o.id === 'blood_siphon'), p = s.passive('blood_siphon');
+  if (!p) return;
+  if (++s.siphonN < Math.max(8, Math.round(25 - 3.4 * ((o?.level ?? 1) - 1))) || s.time_ < s.siphonAt) return;
+  s.tally.siphon++; s.siphonN = 0; s.siphonAt = s.time_ + 2.5;
+  s.sustain(s.stats.hp * p);
+}
+/** 현빙심결: 최대 체력 보너스를 현재 레벨에 맞춤 */
+export function syncFrost(s: Battle) {
+  const base = s.stats.hp - s.frostAdd, add = Math.round(base * Math.min(0.15, s.passive('frost_heart'))), d = add - s.frostAdd;
+  if (d) { s.stats.hp += d; s.hp = Math.min(s.stats.hp, s.hp + Math.max(0, d)); s.frostAdd = add; }
+}
+/** 현빙심결 보호막: 피격 시도 시 3초에 한 번 주변 적 둔화 (무적·점프 판정보다 먼저) */
+export function frostGuard(s: Battle) {
+  if (s.passive('frost_heart') && s.time_ >= s.frostAt) {
+    s.frostAt = s.time_ + 3;
+    for (const f of s.foes.getChildren() as Sprite[]) if (Math.hypot(f.x - s.hero.x, f.y - s.hero.y) <= 90) f.setData('chill', 2);
+  }
+}

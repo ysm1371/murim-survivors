@@ -1,5 +1,5 @@
 import { mode } from '../systems/levels';
-import { lookTint, skin } from '../systems/costumes';
+import { skin } from '../systems/costumes';
 import ITEMS from '../data/items.json';
 import { relicSet } from '../systems/items';
 import { relicHurt, relicMove, gauntletBonus } from '../systems/relics';
@@ -7,7 +7,7 @@ import { areaFoot, knock } from '../systems/weapons';
 import { persist } from '../systems/save';
 import { footY } from '../systems/ground';
 import { toast } from '../systems/toast';
-import { sfx, playMeteorFlash } from '../systems/audio';
+import { sfx } from '../systems/audio';
 import Phaser from 'phaser';
 import D from '../data/game.json';
 import SKILLS from '../data/skills.json';
@@ -15,28 +15,29 @@ import FX from '../data/fx.json';
 import W from '../data/waves.json';
 import DROPS from '../data/drops.json';
 import { newRaid, updateSpawner, type Raid } from '../systems/spawner';
-import { dashCooldown } from '../systems/cooldown';
-import { mergeStats } from '../systems/levels';
 import { safePlay } from '../systems/anim';
-import { fx, hit } from '../systems/damage';
+import { fx } from '../systems/damage';
 import { updateWeapons } from '../systems/weapons';
 import { updateEnemies, updateBullets, type Bullet } from '../systems/enemies';
-import { spawnBoss, updateBoss, type Mark } from '../systems/boss';
+import { spawnBoss, updateBoss } from '../systems/boss';
 import { needXp, rollChoices, type Owned } from '../systems/growth';
 import { combatStats, markCleared, masteryBonus, settle, type Mastery } from '../systems/meta';
-import { bossTier, mergeLevelOf, realmPlus, nextBossAt, passivePower, maxLv, difficulty, hitCap } from '../systems/levels';
+import { bossTier, mergeLevelOf, realmPlus, nextBossAt, maxLv, difficulty, hitCap } from '../systems/levels';
 import { bossChoice } from '../systems/bossChoice';
-import { onCast, onHurt, updateGear } from '../systems/gear';
+import { onHurt, updateGear } from '../systems/gear';
 import { newPool } from '../systems/juice';
 import { scatterDeco } from '../systems/deco';
 import { px } from '../systems/vfx';
-import { bodyY, depthAt, DEPTH_GROUND_FX, GROUND_SQUASH, HERO_FOOT } from '../systems/ground';
+import { depthAt, DEPTH_GROUND_FX, GROUND_SQUASH, HERO_FOOT } from '../systems/ground';
 import { createPillars, updatePillars, type Pillar } from '../systems/magnetPillars';
 import { createWells, updateWells, type Well } from '../systems/wells';
 import { settings } from '../systems/settings';
 import { onResize, view } from '../systems/screen';
 import { HERO_R, type Field } from '../systems/obstacles';
-import { createIce, updateIce, iceSpeed, onSlick, drawChill, type Ice } from '../systems/stages/icePlains';
+import { getStageHook, type Ice, type StageHook } from '../systems/stages/registry';
+import { dash } from '../systems/combat/dash';
+import { frostGuard, passiveValue, siphon, syncFrost } from '../systems/combat/passives';
+import { drawMarks, type Mark } from '../systems/telegraph';
 import { uniques } from '../systems/items';
 import { load } from '../systems/save';
 import { updateBeacons, updateBoxes, updatePickups, type Pickup } from '../systems/drops';
@@ -44,10 +45,6 @@ import { trainingPanel } from '../systems/training';
 import STAGES from '../data/stages.json';
 import MERGES from '../data/merges.json';
 
-/** 비영검무 검기 이펙트 확대 비율 (판정 확대에 맞춤) */
-const FLASH_FX = 1.28;
-/** 비영검무 칼날 모양(표시 전용, 판정과 무관): 전체 크기, 두께 축, 투명도 */
-const BLADE = { size: 0.78, thin: 0.72, alpha: 0.74 };
 export type Sprite = Phaser.GameObjects.Sprite;
 const SHADOW_W = { silver: 11, gourd: 11, magnet: 15, stone: 14, orb: 13, scroll: 16 };
 export interface Shot { o: Sprite; a: number; life: number; dmg: number; src: string }
@@ -80,7 +77,7 @@ export default class Battle extends Phaser.Scene {
   over: '' | 'dead' | 'win' = ''; paused = false;
   plus = 0; mergeLv = 5; relic = new Set<string | undefined>(); gauntletN = 0; hyunmuAt = 0; boltAt = 0; bloodAt = 0; dragonAt = 0; windAt = 0; windUntil = 0; windCrit = false; endless = false; bossKilled = false; choosing = false; nextBoss = 0; bonusNeigong = 0; waveWarn = 0;
   raid!: Raid; raidWarn = 0; orbAt = 0;
-  ice?: Ice;
+  ice?: Ice; stageHook?: StageHook;
   /** 직전 프레임의 돌파 상태와, 지형 안에서 끝났을 때 빠져나갈 자리 */
   vaulting = false; exit?: { x: number; y: number };
   training = false; god = false; cdMult = 1; dpsLog: [number, number][] = [];
@@ -128,7 +125,8 @@ export default class Battle extends Phaser.Scene {
     this.pillarWait = [];
     this.pillars = this.training ? [] : createPillars(this, this.wells);
     const reserved = [...this.wells, ...this.pillars].map(w => w.block);
-    this.ice = createIce(this, stage.id, reserved);
+    this.stageHook = getStageHook(stage.id);
+    this.ice = this.stageHook?.create(this, stage.id, reserved);
     const braziers = (this.ice?.braziers ?? []).map(b => b.block);
     // 진한 빙판을 먼저 정한 뒤, 연한 장식 빙판이 피해 가도록 전달
     this.field = scatterDeco(this, stage.id, m, [...reserved, ...braziers],
@@ -170,18 +168,9 @@ export default class Battle extends Phaser.Scene {
 
   later(sec: number, fn: () => void) { if (sec <= 0) fn(); else this.queue.push({ t: sec, fn }); }
   siphonN = 0; siphonAt = 0; baseArea = 0;
-  siphon() {
-    const o = this.owned.find(o => o.id === 'blood_siphon'), p = this.passive('blood_siphon');
-    if (!p) return;
-    if (++this.siphonN < Math.max(8, Math.round(25 - 3.4 * ((o?.level ?? 1) - 1))) || this.time_ < this.siphonAt) return;
-    this.tally.siphon++; this.siphonN = 0; this.siphonAt = this.time_ + 2.5;
-    this.sustain(this.stats.hp * p);
-  }
+  siphon() { siphon(this); }
   sustain(amt: number) { this.hp = Math.min(this.stats.hp, this.hp + amt); }
-  passive(id: string) {
-    const base = SKILLS.find(k => k.id === id)!.value!;
-    return this.owned.reduce((sum, o) => sum + base * this.mastery[id].passive * ((o.id === id ? passivePower(o) : 0) + (o.inherit?.[id] ?? 0)), 0);
-  }
+  passive(id: string) { return passiveValue(this, id); }
   setPaused(v: boolean) {
     this.paused = v;
     if (v) { this.anims.pauseAll(); this.tweens.pauseAll(); }
@@ -201,74 +190,7 @@ export default class Battle extends Phaser.Scene {
     sfx('move'); relicMove(this);
     this.invuln = Math.max(this.invuln, D.player.jump + D.player.landInvuln);
   }
-  dash() {
-    if (this.dashCd > 0) { if (this.dashCd <= 0.15) this.dashBuf = 0.15; return; }
-    sfx('move');
-    relicMove(this);
-    const flash = this.owned.find(o => o.id === 'meteor_flash');
-    this.dashMax = dashCooldown(this);
-    this.tally.move++; this.dashCd = this.dashMax; this.ghost = D.player.dashInvuln; this.dashT = 0.15; this.dashBuf = 0;
-    this.invuln = Math.max(this.invuln, D.player.dashInvuln);
-    if (flash) { this.flashSlash(flash); onCast(this); }
-    for (let i = 0; i < (flash ? 0 : 3); i++) this.later(i * 0.05, () => {
-      const g = this.add.image(this.hero.x, this.hero.y, this.hero.texture.key, this.hero.frame.name)
-        .setFlipX(this.hero.flipX).setAlpha(0.35).setTint(lookTint()).setDepth(this.hero.depth - 0.001);
-      this.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
-    });
-  }
-  /** 유성일섬: 대시 경로와 주변에 광역 피해 + 출혈·경직 */
-  flashSlash(o: Owned) {
-    playMeteorFlash();
-    const m = MERGES.find(m => m.id === 'meteor_flash')!, st = mergeStats(m, o, this.mastery[m.id].hits), len = D.player.dashDistance * 1.45, a = this.face.angle(), x0 = this.hero.x, y0 = this.hero.y;
-    const dx = Math.cos(a) * len, dy = Math.sin(a) * len;
-    this.slashCombo(a, st.damage, st.area);
-    // 쾌검 잔선: 판정 폭(반폭 62px) 안쪽에 얇은 3줄
-    const half = 62 * st.area * this.stats.area;
-    for (const [side, w, color] of [[-0.8, 1.5, 0x9fe4ff], [0, 2, 0xffffff], [0.8, 1.5, 0x9fe4ff]]) {
-      const line = this.add.rectangle(x0 - Math.sin(a) * half * side, y0 + Math.cos(a) * half * side, len, w, color)
-        .setOrigin(0, 0.5).setRotation(a).setBlendMode('ADD').setDepth(6).setAlpha(0.8);
-      this.tweens.add({ targets: line, alpha: 0, duration: 160, onComplete: () => line.destroy() });
-    }
-    for (const f of [...this.foes.getChildren()] as Sprite[]) {
-      const k = Phaser.Math.Clamp(((f.x - x0) * dx + (bodyY(f) - y0) * dy) / (len * len), 0, 1);
-      if (Phaser.Math.Distance.Between(x0 + dx * k, y0 + dy * k, f.x, bodyY(f)) > 62 * st.area * this.stats.area) continue;
-      if (!f.getData('boss') && !f.getData('prop') && !f.getData('dummy')) f.setData({ kb: 0.12, kx: Math.cos(a), ky: Math.sin(a), kv: 200 });
-      f.setData({ burn: 2, burnDps: st.damage * 0.2, burnSrc: m.id });
-      hit(this, f, st.damage, m.id);
-    }
-    // 추가 검기: 경로를 따라 시간차로 다시 베기 (피해는 extra 배)
-    for (let i = 1; i < st.count; i++) this.later(0.16 + i * 0.1, () => {
-      const t = i / st.count, x = x0 + dx * t, y = y0 + dy * t;
-      const k = 0.9 * FLASH_FX * st.area * this.stats.area * BLADE.size;
-      fx(this, 'double-slash', x, y).setOrigin(0.46, 0.56).setRotation(a + (i % 2 ? 0.5 : -0.5)).setScale(k, k * BLADE.thin).setDepth(6).setAlpha(BLADE.alpha);
-      for (const f of [...this.foes.getChildren()] as Sprite[])
-        if (Phaser.Math.Distance.Between(x, y, f.x, bodyY(f)) <= 74 * st.area * this.stats.area + 12) hit(this, f, st.damage * m.extra!, m.id);
-    });
-  }
-  /** 잔상 3개가 순서대로 베고, 대시 끝에서 청·홍 교차베기 + 광역 마무리 */
-  slashCombo(a: number, damage: number, grow: number) {
-    const flip = Math.cos(a) < 0;
-    const cut = (name: 'sword-slash' | 'double-slash', x: number, y: number, rot: number, size: number, ox: number, oy: number) => {
-      const k = size * FLASH_FX * this.stats.area * BLADE.size;
-      fx(this, name, x, y).setOrigin(ox, oy).setRotation(rot).setScale(k, k * BLADE.thin).setFlipX(flip).setDepth(6).setAlpha(BLADE.alpha);
-    };
-    const poses: [string, number][] = [[skin('hero_dash'), 1], [skin('hero_run'), 0], [skin('hero_jump'), 2]];
-    poses.forEach(([tex, frame], i) => this.later(i * 0.04, () => {
-      const { x, y } = this.hero;
-      const g = this.add.image(x, y, tex, frame).setFlipX(flip).setAngle((i - 1) * 14).setAlpha(0.55).setTint(lookTint()).setDepth(this.hero.depth - 0.001);
-      this.tweens.add({ targets: g, alpha: 0, delay: 80, duration: 220, onComplete: () => g.destroy() });
-      cut('sword-slash', x, y, a * 0.25 + [-0.6, 0.7, -0.15][i], 0.8, 0.48, 0.53);
-    }));
-    this.later(0.16, () => {
-      const { x, y } = this.hero;
-      this.swing(a);
-      cut('sword-slash', x, y, 0.75, 1.15, 0.48, 0.53);
-      cut('double-slash', x, y, 0, 1.25, 0.46, 0.56);
-      this.cameras.main.shake(60, 0.0018);
-      for (const f of [...this.foes.getChildren()] as Sprite[])
-        if (Phaser.Math.Distance.Between(x, y, f.x, bodyY(f)) <= 84 * grow * this.stats.area + 12) hit(this, f, damage * 0.6, 'meteor_flash');
-    });
-  }
+  dash() { dash(this); }
   /** 말뚝 저격: 45px 안에 3.5초 머물면 1.1초 예고 뒤 혈뢰 */
   camp = { x: 0, y: 0, t: 0 };
   antiCamp(dt: number) {
@@ -288,15 +210,9 @@ export default class Battle extends Phaser.Scene {
   }
   frostAdd = 0; frostAt = 0;
   /** 현빙심결: 최대 체력 보너스를 현재 레벨에 맞춤 */
-  syncFrost() {
-    const base = this.stats.hp - this.frostAdd, add = Math.round(base * Math.min(0.15, this.passive('frost_heart'))), d = add - this.frostAdd;
-    if (d) { this.stats.hp += d; this.hp = Math.min(this.stats.hp, this.hp + Math.max(0, d)); this.frostAdd = add; }
-  }
+  syncFrost() { syncFrost(this); }
   hurt(amount: number, pierce = 0): boolean {
-    if (this.passive('frost_heart') && this.time_ >= this.frostAt) {
-      this.frostAt = this.time_ + 3;
-      for (const f of this.foes.getChildren() as Sprite[]) if (Math.hypot(f.x - this.hero.x, f.y - this.hero.y) <= 90) f.setData('chill', 2);
-    }
+    frostGuard(this);
     // 대시 무적(invuln)과 점프 체공(air)
     if (this.god || this.invuln > 0 || this.air > 0 || this.over || this.choosing) return false;
     sfx('hurt');
@@ -385,11 +301,11 @@ export default class Battle extends Phaser.Scene {
     if (c.manual && !c.aiming && c.move.lengthSq() > 0.01) c.aim.copy(this.face);
     if (!this.aimArrow?.active) this.aimArrow = this.add.triangle(0, 0, 0, 0, 10, 5, 0, 10, 0xffd35a, 0.85).setDepth(7);
     this.aimArrow.setVisible(c.manual).setPosition(this.hero.x + c.aim.x * 24, this.hero.y + 18 + c.aim.y * 16).setRotation(c.aim.angle());
-    const run = p.speed * this.stats.move * (1 + Math.min(0.4, this.passive('light_step'))) * (this.time_ < this.windUntil ? 1.12 : 1) * iceSpeed(this);
+    const run = p.speed * this.stats.move * (1 + Math.min(0.4, this.passive('light_step'))) * (this.time_ < this.windUntil ? 1.12 : 1) * (this.stageHook?.speed(this) ?? 1);
     // 평지는 관성 없음. 진한 빙판(답설무흔화 미착용)에서만 직전 속도가 서서히 감쇠
     let vx = c.move.x * run, vy = c.move.y * run;
     const g = this.glide;
-    if (onSlick(this) && !this.uniq.boots && this.lunge.t <= 0 && this.dashT <= 0) {
+    if (this.stageHook?.slick(this) && !this.uniq.boots && this.lunge.t <= 0 && this.dashT <= 0) {
       const k = Math.min(1, 4.5 * dt);
       g.x += (vx - g.x) * k; g.y += (vy - g.y) * k; vx = g.x; vy = g.y;
       if ((g.spark -= dt) <= 0 && Math.hypot(vx, vy) > 25) {
@@ -443,7 +359,7 @@ export default class Battle extends Phaser.Scene {
       updateBeacons(this, dt);
     }
     this.antiCamp(dt);
-    updateIce(this, dt);
+    this.stageHook?.update(this, dt);
     updateEnemies(this, dt);
     updateBoss(this, dt);
     updateBullets(this, dt);
@@ -534,37 +450,12 @@ export default class Battle extends Phaser.Scene {
       this.bossAura!.setPosition(b.x, foot).setDisplaySize(w * 2.6, w * 2.6 * GROUND_SQUASH).setAlpha(0.75 + 0.2 * Math.sin(this.time_ * 6));
     }
     const floor = this.floor.clear();
-    for (const m of this.marks) {
-      const alpha = 0.15 + 0.25 * (1 - m.t / m.max), c = Math.cos(m.ang), sn = Math.sin(m.ang);
-      floor.lineStyle(2, m.ice ? 0x9fe8ff : 0xff3333, 0.9).fillStyle(0xff2222, alpha);
-      if (m.kind === 'donut') {
-        // 납작한 고리: 안쪽(안전지대)은 비움
-        const at = (i: number, r: number) => new Phaser.Math.Vector2(m.x + Math.cos(i * Math.PI / 24) * r, m.y + Math.sin(i * Math.PI / 24) * r * GROUND_SQUASH);
-        for (let i = 0; i < 48; i++) floor.fillPoints([at(i, m.inner!), at(i, m.r), at(i + 1, m.r), at(i + 1, m.inner!)], true);
-        floor.strokeEllipse(m.x, m.y, m.r * 2, m.r * 2 * GROUND_SQUASH).strokeEllipse(m.x, m.y, m.inner! * 2, m.inner! * 2 * GROUND_SQUASH);
-      } else if ((m.ice || m.flat) && m.kind === 'circle') {
-        floor.fillEllipse(m.x, m.y, m.r * 2, m.r * 2 * GROUND_SQUASH).strokeEllipse(m.x, m.y, m.r * 2, m.r * 2 * GROUND_SQUASH);
-      } else if (m.kind === 'fan') {
-        floor.beginPath(); floor.moveTo(m.x, m.y); floor.arc(m.x, m.y, m.r, m.ang - m.arc / 2, m.ang + m.arc / 2); floor.closePath(); floor.fillPath(); floor.strokePath();
-      } else if (m.kind === 'line') {
-        const nx = -sn * m.width / 2, ny = c * m.width / 2, ex = m.x + c * m.r, ey = m.y + sn * m.r;
-        floor.beginPath(); floor.moveTo(m.x + nx, m.y + ny); floor.lineTo(ex + nx, ey + ny); floor.lineTo(ex - nx, ey - ny); floor.lineTo(m.x - nx, m.y - ny); floor.closePath(); floor.fillPath(); floor.strokePath();
-      } else {
-        floor.strokeCircle(m.x, m.y, m.r).fillCircle(m.x, m.y, m.r);
-        if (m.spokes) {
-          // 퍼지는 파동 고리와 점선 외곽
-          const p = (this.time_ * 1.6) % 1;
-          floor.lineStyle(2, 0xff5555, 1 - p).strokeCircle(m.x, m.y, m.r * (1 + p * 2));
-          for (let i = 0; i < 32; i += 2) { floor.beginPath(); floor.arc(m.x, m.y, m.r * 3, i * Math.PI / 16, (i + 1) * Math.PI / 16); floor.strokePath(); }
-          floor.fillStyle(0xff2222, 0.08).fillCircle(m.x, m.y, m.r * 3);
-        }
-      }
-    }
+    drawMarks(floor, this.marks, this.time_);
     for (const f of this.foes.getChildren() as Sprite[]) {
       if (f.getData('aim') > 0) g.lineStyle(1.5, 0xff3333, 0.9).lineBetween(f.x, f.y, f.x + Math.cos(f.getData('ang')) * 260, f.y + Math.sin(f.getData('ang')) * 260);
     }
     g.fillStyle(0x000000, 0.7).fillRect(h.x - 16, h.y + 26, 32, 5)
       .fillStyle(0xe0435a).fillRect(h.x - 15, h.y + 27, 30 * Math.max(0, this.hp) / this.stats.hp, 3);
-    drawChill(g, this);
+    this.stageHook?.draw(g, this);
   }
 }

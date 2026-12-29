@@ -13,12 +13,12 @@ import { fx } from './damage';
 import { DEPTH_GROUND_FX, flat, footY, GROUND_SQUASH, HERO_FOOT } from './ground';
 import { addChill, startDesperation } from './stages/icePlains';
 import { iceSpikes } from './iceFx';
+import type { Mark } from './telegraph';
 import { blade, burst, ghost, px, scatter, take } from './vfx';
 import { difficulty } from './levels';
 import type { Sprite } from '../scenes/Battle';
 
-/** 붉은 예고. kind: 원 / 부채꼴(r, ang, arc) / 직선(r=길이, ang, width) */
-export interface Mark { x: number; y: number; r: number; t: number; max: number; kind: 'circle' | 'fan' | 'line' | 'donut'; ang: number; arc: number; width: number; spokes?: number; inner?: number; /** 청백 테두리 + 납작한 바닥 투영 */ ice?: boolean; /** 잡몹 장판 (보스가 죽어도 유지) */ mob?: boolean; /** 납작한 원형 예고 (판정도 타원) */ flat?: boolean; /** 보스 패턴 예고 */ own?: boolean }
+export type { Mark } from './telegraph';
 export interface BossCfg {
   key: string; name: string; hp: number; speed: number; damage: number; sizeMult: number; telegraph: number; interval: number; patterns: string[];
   leap?: { radius: number; damage: number }; summon?: { count: number; radius: number; type: string };
