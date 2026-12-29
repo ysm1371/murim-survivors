@@ -160,16 +160,16 @@ export function taiji(s: Battle, dmg: number, scale: number, count: number) {
 
 /** 천하삼십육검: 36방위 그림자 포위·근접 견제(0~0.2s) → 전원 3연타 + 반월·일검양단 직선 참격(0.22~0.62s) → 발도 원형 광역 강타(0.65s). 2단계 적 1체당 16~22타 상한 */
 export function sword36(s: Battle, dmg: number, scale: number, hits: number) {
-  const R = 220 * scale, CLONES = 36, TARGETS = 36;
+  const R = 190 * scale, CLONES = 36, TARGETS = 36;
   const GATHER = 0.2, BURST = 0.22, END = 0.62, FIN = 0.65;
-  // 마무리 참격 둘레는 범위가 커져도 화면 안에 남게 220px까지
-  const ringR = Math.min(R, 220), finishR = ringR + 36 * scale;
+  // 마무리 참격 둘레는 범위가 커져도 화면 안에 남게 190px까지
+  const ringR = Math.min(R, 190), finishR = ringR + 30 * scale;
   // 2단계에서 한 적이 받는 최대 타수: 36타(Lv.1) 16타 → 54타(Lv.8) 22타
   const cap = Phaser.Math.Clamp(16 + Math.floor((hits - 36) / 3), 16, 22);
   /** 분신 모션 6종: [자세, 프레임, 띄움] */
   const MOTIONS = [['hero_attack', 0, 0], ['hero_dash', 0, 0], ['hero_attack', 1, 0], ['hero_jump', 1, 8], ['hero_attack', 2, 0], ['hero_jump', 2, 6]] as const;
   /** 자세별 반월 검기: [두께, 폭, 기울기(±25~45°), 도달 거리]. 그릴 때 두께·폭은 0.65배 */
-  const CUTS = [[50, 104, 25, 190], [34, 132, -40, 215], [56, 92, 35, 175], [40, 118, -45, 205], [62, 86, 30, 165], [44, 110, -35, 198]] as const;
+  const CUTS = [[50, 104, 25, 162], [34, 132, -40, 184], [56, 92, 35, 150], [40, 118, -45, 175], [62, 86, 30, 142], [44, 110, -35, 168]] as const;
   /** 일검양단 직선의 기울기(도): 가로·세로·대각 */
   const SLANT = [35, -40, 0, 90, -65, 20, -20, 65, 50, -55];
   /** n번째 방위(반시계 10°) */
@@ -234,7 +234,7 @@ export function sword36(s: Battle, dmg: number, scale: number, hits: number) {
 
   // 포위 완성 순간: 그림자 바로 곁의 적을 즉시 베고 잠깐 멈춤
   s.later(GATHER, () => {
-    for (const f of pool(95 * scale)) { stagger(f, 0.2); hit(s, f, dmg * 0.6, 'merge_36_swords'); }
+    for (const f of pool(82 * scale)) { stagger(f, 0.2); hit(s, f, dmg * 0.6, 'merge_36_swords'); }
   });
 
   // 2단계 타격: 범위 안 최대 36마리 전원을 세 번 훑음
@@ -269,7 +269,7 @@ export function sword36(s: Battle, dmg: number, scale: number, hits: number) {
   // 2단계 연출 B: 일검양단 52줄. 적이 있으면 절반은 몸통을 관통, 나머지 절반은 26방위를 고르게 채움
   const LINES = 52, SPREAD = LINES / 2;
   for (let i = 0; i < LINES; i++) s.later(BURST + 0.005 + i * 0.0076, () => {
-    const h = s.hero, list = pool(R), len = Phaser.Math.Between(90, 175), j = i >> 1;
+    const h = s.hero, list = pool(R), len = Phaser.Math.Between(76, 150), j = i >> 1;
     const t = i % 2 && list.length ? list[j % list.length] : undefined;
     // 빈 공간용: 방위는 7칸씩 건너뛰고, 중심 거리는 30px ~ R-30px를 고르게. 적이 없으면 홀수 줄은 반 칸 어긋나게
     const a = (j * 7 % SPREAD + (i % 2) / 2) * Math.PI * 2 / SPREAD;

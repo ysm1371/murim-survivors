@@ -14,7 +14,7 @@ export const lateMult = (t: number) => 1 + (W.late.mult - 1) * Phaser.Math.Clamp
 const isRanged = (t: EnemyType) => 'ranged' in E.types[t] || 'spikeCast' in E.types[t];
 
 /** 엘리트 등급별 슬롯 점유량 (3티어 흑마기는 예약) */
-const SLOT = [1, 1.5, 2, 3];
+const SLOT = [1, 1, 1.3, 1.8];
 /** 보스·목함·봉화대를 뺀 동시 적 슬롯 합계 */
 export const alive = (s: Battle) => s.foes.getChildren().reduce((n, f) => f.getData('prop') || f.getData('boss') ? n : n + SLOT[f.getData('eliteTier') ?? 0], 0);
 

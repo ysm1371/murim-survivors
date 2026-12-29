@@ -187,14 +187,16 @@ function bloodSip(s: Battle) {
 /** 폭발 직전 팽창하는 혈구: 외곽 진홍 + 내부 밝은 적백 */
 function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
   const depth = depthAt(y) + 0.02;
-  for (const o of [s.add.circle(x, y - 10, 13 * k, 0xa80c20, 0.9).setDepth(depth), s.add.circle(x, y - 10, 6 * k, 0xffd8d0, 1).setDepth(depth + 0.001)]) {
+  for (const o of [s.add.circle(x, y - 10, 10 * k, 0xa80c20, 0.9).setDepth(depth), s.add.circle(x, y - 10, 5 * k, 0xffd8d0, 1).setDepth(depth + 0.001)]) {
     s.tweens.add({ targets: o.setScale(0.35), scale: 1.25, duration: ms, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
   }
 }
-/** 혈해멸절도: X자 교차 혈참 2연속 → 바닥 직선 균열 → 직선 연쇄 혈구 폭발(85%) */
+/** 혈해멸절도: X자 교차 혈참 2연속 → 바닥 직선 균열 → 직선 연쇄 혈구 폭발(70%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number) {
-  const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range * s.stats.area;
-  const mx = x + c * R * 0.52, my = y + v * R * 0.52, half = R * 0.55;
+  const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
+  // X자 혈참은 근~중거리만
+  const slashR = Math.min(R * 0.42, 145);
+  const mx = x + c * slashR * 0.52, my = y + v * slashR * 0.52, half = slashR * 0.44;
   // 시전당 회복: 첫 적중 1.5%(내부 쿨 2초) + 같은 시전 5명 이상 적중 시 0.5%
   const hitFoes = new Set<Sprite>();
   let baseHealed = false, bonusHealed = false;
@@ -214,7 +216,7 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     cleave(s, mx, my, diag, half, n === 1);
     for (const f of foes(s)) {
       const d = dist(x, y, f.x, bodyY(f));
-      if (d > R + 12 || (d > 40 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - y, f.x - x) - a)) > Math.PI * 0.28)) continue;
+      if (d > slashR + 12 || (d > 40 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - y, f.x - x) - a)) > Math.PI * 0.13)) continue;
       // X자 두 획을 합쳐 100%
       leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
     }
@@ -237,12 +239,12 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     s.later(from, () => bloodOrb(s, qx, qy, k, (t - from) * 1000));
     s.later(t, () => {
       sfx('blood_slash');
-      burst(s, 'ground-slam', qx, qy, { flat: true, scale: 0.37 * k, tint: 0xd81828, from: 3, speed: 2.2, ms: 480 });
-      burst(s, 'dark-explosion', qx, qy, { scale: 0.44 * k, tint: 0xc81428, from: 6, speed: 2.4, ms: 560, depth: depthAt(qy) + 0.01 });
+      burst(s, 'ground-slam', qx, qy, { flat: true, scale: 0.30 * k, tint: 0xd81828, from: 3, speed: 2.2, ms: 480 });
+      burst(s, 'dark-explosion', qx, qy, { scale: 0.35 * k, tint: 0xc81428, from: 6, speed: 2.4, ms: 560, depth: depthAt(qy) + 0.01 });
       scatter(s, qx, qy - 8, [0xd81828, 0x7a0c1c], 8, 32 * k, 380);
-      if (k > 1) ripple(s, qx, qy, 54 * k * s.stats.area, 0xd81828, 320, 3);
+      if (k > 1) ripple(s, qx, qy, 40 * k * s.stats.area, 0xd81828, 320, 3);
       s.cameras.main.shake(60, 0.003 * k);
-      for (const f of areaFoot(s, qx, qy, 54)) if (!hurt.has(f)) { hurt.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.85, 'blood_sea'); }
+      for (const f of areaFoot(s, qx, qy, 40)) if (!hurt.has(f)) { hurt.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.70, 'blood_sea'); }
     });
   }
 }

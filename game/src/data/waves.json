@@ -2,7 +2,7 @@
  "margin": 40,
  "base": 1,
  "perMin": 0.6,
- "max": 280,
+ "max": 300,
  "bossAt": 600,
  "bossSpawnRate": 0.3,
  "stages": {
@@ -464,7 +464,7 @@
    180
   ],
   "warn": 2,
-  "cap": 320,
+  "cap": 350,
   "hp": 0.7,
   "ring": {
    "duration": [
@@ -519,7 +519,7 @@
   "speedMax": 1.5,
   "rate": 0.15,
   "cap": 8,
-  "capMax": 360,
+  "capMax": 420,
   "bossSpawnRate": 0.6,
   "bullets": 150,
   "bossEvery": 300,
