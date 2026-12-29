@@ -175,10 +175,40 @@ function cleave(s: Battle, x: number, y: number, a: number, half: number, flip: 
   }
   s.cameras.main.shake(80, 0.004);
 }
-/** 혈해멸절도: X자 교차 혈참 2연속 → 0.28초 뒤 바닥 혈해 균열 연쇄 폭발(55%) */
+/** 혈해멸절도 전용 흡혈: Battle별 다음 회복 가능 시각 */
+const bloodHealAt = new WeakMap<Battle, number>();
+/** 흡혈 연출: 주인공 주변의 진홍 입자가 몸 쪽으로 빨려듦 */
+function bloodSip(s: Battle) {
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    px(s, s.hero.x + Math.cos(a) * 24, s.hero.y + Math.sin(a) * 18, i % 2 ? 0xd81828 : 0xff6070, -Math.cos(a) * 20, -Math.sin(a) * 15, 280, 3);
+  }
+}
+/** 폭발 직전 팽창하는 혈구: 외곽 진홍 + 내부 밝은 적백 */
+function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
+  const depth = depthAt(y) + 0.02;
+  for (const o of [s.add.circle(x, y - 10, 13 * k, 0xa80c20, 0.9).setDepth(depth), s.add.circle(x, y - 10, 6 * k, 0xffd8d0, 1).setDepth(depth + 0.001)]) {
+    s.tweens.add({ targets: o.setScale(0.35), scale: 1.25, duration: ms, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
+  }
+}
+/** 혈해멸절도: X자 교차 혈참 2연속 → 바닥 직선 균열 → 직선 연쇄 혈구 폭발(85%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range * s.stats.area;
   const mx = x + c * R * 0.52, my = y + v * R * 0.52, half = R * 0.55;
+  // 시전당 회복: 첫 적중 1.5%(내부 쿨 2초) + 같은 시전 5명 이상 적중 시 0.5%
+  const hitFoes = new Set<Sprite>();
+  let baseHealed = false, bonusHealed = false;
+  const leech = (f: Sprite) => {
+    if (!f.active || f.getData('prop')) return;
+    hitFoes.add(f);
+    const next = bloodHealAt.get(s) ?? 0;
+    // 씬을 재사용해 time_이 0으로 돌아가면 이전 판의 기록은 무시
+    if (!baseHealed && (s.time_ >= next || next - s.time_ > 2)) {
+      baseHealed = true; bloodHealAt.set(s, s.time_ + 2.0);
+      s.sustain(s.stats.hp * 0.015); bloodSip(s);
+    }
+    if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
+  };
   [Math.PI * 0.22, Math.PI * 0.78].forEach((diag, n) => s.later(n * 0.08, () => {
     sfx('blood_slash');
     cleave(s, mx, my, diag, half, n === 1);
@@ -186,14 +216,14 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
       const d = dist(x, y, f.x, bodyY(f));
       if (d > R + 12 || (d > 40 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - y, f.x - x) - a)) > Math.PI * 0.28)) continue;
       // X자 두 획을 합쳐 100%
-      bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
+      leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
     }
   }));
   const fy = y + HERO_FOOT, hurt = new Set<Sprite>();
-  s.later(0.28, () => {
+  s.later(0.20, () => {
     const pts = [new Phaser.Math.Vector2(x + c * 16, fy + v * 16)];
     for (let i = 1; i <= 12; i++) {
-      const d = 16 + (R - 16) * i / 12, side = (i % 2 ? 1 : -1) * Phaser.Math.Between(4, 11);
+      const d = 16 + (R - 16) * i / 12, side = (i % 2 ? 1 : -1) * Phaser.Math.Between(0, 2);
       pts.push(new Phaser.Math.Vector2(x + c * d - v * side, fy + v * d + c * side));
     }
     const g = s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.2);
@@ -201,15 +231,20 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     for (let i = 2; i < 12; i += 2) g.lineStyle(2.5, 0x9a0c1c, 0.9).lineBetween(pts[i].x, pts[i].y, pts[i].x - v * (i % 4 ? 24 : -24) + c * 12, pts[i].y + c * (i % 4 ? 24 : -24) + v * 12);
     s.tweens.add({ targets: g, alpha: 0, delay: 480, duration: 320, onComplete: () => g.destroy() });
   });
-  for (let i = 0; i < blasts; i++) s.later(0.36 + i * 0.07, () => {
+  for (let i = 0; i < blasts; i++) {
     const d = R * (i + 0.8) / blasts, qx = x + c * d, qy = fy + v * d;
-    sfx('blood_slash');
-    burst(s, 'ground-slam', qx, qy, { flat: true, scale: 0.37, tint: 0xd81828, from: 3, speed: 2.2, ms: 480 });
-    burst(s, 'dark-explosion', qx, qy, { scale: 0.44, tint: 0xc81428, from: 6, speed: 2.4, ms: 560, depth: depthAt(qy) + 0.01 });
-    scatter(s, qx, qy - 8, [0xd81828, 0x7a0c1c], 8, 32, 380);
-    s.cameras.main.shake(60, 0.003);
-    for (const f of areaFoot(s, qx, qy, 50)) if (!hurt.has(f)) { hurt.add(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.55, 'blood_sea'); }
-  });
+    const t = 0.24 + i * 0.045, from = Math.max(0.20, t - 0.09), k = i === blasts - 1 ? 1.25 : 1;
+    s.later(from, () => bloodOrb(s, qx, qy, k, (t - from) * 1000));
+    s.later(t, () => {
+      sfx('blood_slash');
+      burst(s, 'ground-slam', qx, qy, { flat: true, scale: 0.37 * k, tint: 0xd81828, from: 3, speed: 2.2, ms: 480 });
+      burst(s, 'dark-explosion', qx, qy, { scale: 0.44 * k, tint: 0xc81428, from: 6, speed: 2.4, ms: 560, depth: depthAt(qy) + 0.01 });
+      scatter(s, qx, qy - 8, [0xd81828, 0x7a0c1c], 8, 32 * k, 380);
+      if (k > 1) ripple(s, qx, qy, 54 * k * s.stats.area, 0xd81828, 320, 3);
+      s.cameras.main.shake(60, 0.003 * k);
+      for (const f of areaFoot(s, qx, qy, 54)) if (!hurt.has(f)) { hurt.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.85, 'blood_sea'); }
+    });
+  }
 }
 /** 파공선풍각: 체공 회전각(50%) · 착지 충격파 · 대시 직후 발차기(90%, 1.2초) · 착지 2타부터 55% */
 const kicks = new WeakMap<Owned, { air: boolean; dash: boolean; spin: number; wait: number }>();
@@ -291,14 +326,17 @@ function poison(s: Battle, f: Sprite, dps: number, sec: number, src: string) {
   poisons.set(f, p);
   const tick = () => {
     if (!f.active) return;
-    p.left--; hit(s, f, p.dps * 0.5, p.src, true);
+    p.left--; hit(s, f, p.dps * 0.5 * (f.getData('elite') || f.getData('boss') ? 1.8 : 1), p.src, true);
     if (p.left > 0) s.later(0.5, tick);
   };
   s.later(0.5, tick);
 }
 /** 출혈·맹독 지속 피해 (0.5초 간격, 다시 걸면 갱신) */
 function dot(s: Battle, f: Sprite, key: string, dps: number, sec: number, src: string) {
-  if (key === 'poisonId') return poison(s, f, dps, sec, src);
+  if (key === 'poisonId') {
+    f.setData('poisonTill', s.time_ + sec + 0.05);
+    return poison(s, f, dps, sec, src);
+  }
   const id = (f.getData(key) ?? 0) + 1; f.setData(key, id);
   for (let n = 1; n <= sec * 2; n++) s.later(n * 0.5, () => {
     if (!f.active || f.getData(key) !== id) return;
@@ -559,7 +597,7 @@ function route(s: Battle, list: Sprite[]) {
   return way;
 }
 /** 비행 1스텝. 공전 자리(slot)에 돌아오면 true */
-function fly(s: Battle, b: Sprite, k: Flight, dt: number, slot: { x: number; y: number }, damage: number, src: string) {
+function fly(s: Battle, b: Sprite, k: Flight, dt: number, slot: { x: number; y: number }, damage: number, src: string, grow: number) {
   k.t += dt;
   if (!k.home) {
     while (k.way.length && !k.way[0].active) { k.way.shift(); k.armed = true; }
@@ -573,7 +611,7 @@ function fly(s: Battle, b: Sprite, k: Flight, dt: number, slot: { x: number; y: 
   else if (!w || k.armed) k.a = Phaser.Math.Angle.RotateTo(k.a, aim, turn * dt);
   k.x += Math.cos(k.a) * speed * dt; k.y += Math.sin(k.a) * speed * dt;
   b.setPosition(k.x, k.y).setRotation(k.a);
-  for (const f of area(s, k.x, k.y, 20)) if (!f.getData('prop') && (f.getData('roamT') ?? 0) <= s.time_) { f.setData('roamT', s.time_ + 0.25); hit(s, f, damage, src); }
+  for (const f of area(s, k.x, k.y, 20 * grow)) if (!f.getData('prop') && (f.getData('roamT') ?? 0) <= s.time_) { f.setData('roamT', s.time_ + 0.25); hit(s, f, damage, src); }
   if (w && k.armed && dist(k.x, k.y, tx, ty) <= ROAM.reach) { k.way.shift(); k.armed = k.way[0] !== w; }
   if ((k.fx -= dt) <= 0) {
     k.fx = 0.025;
@@ -590,14 +628,14 @@ function persistent(s: Battle, m: Merge, o: Owned, dt: number) {
   if (m.id === 'samjae_array') {
     // 레벨이 올라 자루 수가 늘면 다시 배치
     if (s.blades.length !== st.count) { s.blades.forEach(b => b.destroy()); s.blades = Array.from({ length: st.count }, () => s.add.sprite(h.x, h.y, 'sword_flying').setDepth(6).setDisplaySize(56 * s.stats.area, 28 * s.stats.area)); }
-    const N = s.blades.length, orbit = m.orbit! * st.area * s.stats.area;
+    const N = s.blades.length, orbit = m.orbit!; // 공전 궤도는 범위 증가와 무관하게 고정(근접 호위)
     const slot = (i: number) => { const a = s.time_ * 3.5 + i * Math.PI * 2 / N; return { a, x: h.x + Math.cos(a) * orbit, y: h.y + Math.sin(a) * orbit }; };
     const so = sorties.get(o) ?? { next: 0, from: 0 };
     sorties.set(o, so);
     // 0.45초 시차로 순번대로 출격, 동시에 절반까지. 공전검은 최소 3자루 남김
     const roamCap = Math.max(0, Math.min(Math.floor(N / 2), N - 3));
     if (s.time_ >= so.next && s.blades.filter(b => flights.has(b)).length < roamCap) {
-      const list = foes(s).filter(f => f.active && !f.getData('prop') && dist(h.x, h.y, f.x, bodyY(f)) <= ROAM.range * s.stats.area);
+      const list = foes(s).filter(f => f.active && !f.getData('prop') && dist(h.x, h.y, f.x, bodyY(f)) <= ROAM.range * st.area * s.stats.area);
       const i = [...Array(N).keys()].map(n => (so.from + n) % N).find(i => !flights.has(s.blades[i]));
       if (list.length && i !== undefined) {
         const p = slot(i), b = s.blades[i];
@@ -611,7 +649,7 @@ function persistent(s: Battle, m: Merge, o: Owned, dt: number) {
       if (k) {
         // 배속·프레임 저하에도 곡선이 유지되도록 잘게 나눠 계산
         const steps = Math.max(1, Math.ceil(dt * 60));
-        for (let n = 0; n < steps; n++) if (fly(s, b, k, dt / steps, p, st.damage * 1.55, m.id)) { flights.delete(b); b.clearTint(); break; }
+        for (let n = 0; n < steps; n++) if (fly(s, b, k, dt / steps, p, st.damage * 1.95, m.id, st.area)) { flights.delete(b); b.clearTint(); break; }
         return;
       }
       b.setPosition(p.x, p.y).setRotation(p.a + Math.PI / 2);

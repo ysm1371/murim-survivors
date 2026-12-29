@@ -17,7 +17,7 @@ const fade = (s: Battle, o: Phaser.GameObjects.GameObject, time: number) => s.tw
 
 /** 여래신장: 만자 법진 → 불장 직격(100%) → 2단 파동(45%) → 3단 대파동(30%, 공격력 -20% 4초) */
 export function tathagata(s: Battle, x: number, fy: number, dmg: number, scale: number) {
-  const R1 = 165 * scale, R2 = 255 * scale, R3 = 340 * scale;
+  const R1 = 135 * scale, R2 = 210 * scale, R3 = 280 * scale;
   // 발밑이나 몸통 중심 중 하나라도 범위 안이면 적중
   const inside = (r: number) => (s.foes.getChildren() as Sprite[]).filter(f => f.active && Math.min(dist(x, fy, f.x, footY(f)), dist(x, fy, f.x, bodyY(f))) <= r + 12);
   // 2·3단: 바닥을 따라 번지는 도트 불길 고리 2겹 (원본 화염색, 틴트·ADD 없음)
@@ -33,7 +33,7 @@ export function tathagata(s: Battle, x: number, fy: number, dmg: number, scale: 
   seal.img.setScale(full * 0.4);
   s.tweens.add({ targets: seal.img, scale: full, duration: 400, ease: 'Cubic.easeOut' });
   s.later(0.25, () => {
-    const hand = s.add.image(x, fy - 300, 'fx_palm').setOrigin(0.5, FALL_ORIGIN_Y).setDisplaySize(R1 * 1.6, R1 * 1.6).setAlpha(0.72).setDepth(8);
+    const hand = s.add.image(x, fy - 300, 'fx_palm').setOrigin(0.5, FALL_ORIGIN_Y).setDisplaySize(R1 * 1.32, R1 * 1.32).setAlpha(0.60).setDepth(8);
     s.tweens.add({ targets: hand, y: fy, duration: 180, ease: 'Quad.easeIn' });
     s.later(0.18, () => {
       sfx('ult_palm'); s.stopT = Math.max(s.stopT, 0.045); s.cameras.main.shake(180, 0.007);

@@ -38,7 +38,9 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
   const crit = sure || (canCrit && Math.random() < s.stats.crit + s.passive('inner_eye'));
   const orb = STAGES.find(x => x.id === s.stage)!.orb;
   const frost = f.getData('chill') > 0 ? 1 + Math.min(0.3, s.passive('frost_heart') * 2) : 1;
-  const dmg = Math.round(amount * frost * (orb && s.buff > 0 ? 1 + orb.dmg : 1) * s.stats.dmg * (s.mastery[src]?.dmg ?? 1) * (crit ? D.player.critMult + (s.stats.critDmg ?? 0) + s.passive('inner_eye') * 2.4 : 1));
+  // 중독 취약: 맹독에 걸린 적은 모든 피해 +15%
+  const venom = !prop && (f.getData('poisonTill') ?? 0) > s.time_ ? 1.15 : 1;
+  const dmg = Math.round(amount * venom * frost * (orb && s.buff > 0 ? 1 + orb.dmg : 1) * s.stats.dmg * (s.mastery[src]?.dmg ?? 1) * (crit ? D.player.critMult + (s.stats.critDmg ?? 0) + s.passive('inner_eye') * 2.4 : 1));
   const hp = f.getData('hp');
   if (prop) {
     react(s, f);
