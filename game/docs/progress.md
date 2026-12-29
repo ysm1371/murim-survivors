@@ -463,3 +463,4 @@
 - 해석(총괄 확인 필요): 추가 검기 alpha도 0.8→0.74 / 새 발도 효과는 발도 원과 같은 중심(발밑 아님) / 검풍 링은 납작 표시(판정은 원형)
 - 점검: check-assets, JSON, TypeScript 구문(transpile), 발도·공전 모의 실행. **미실행(오프라인 규칙):** npm ci·tsc --noEmit·build. 부팅·화면·실기기 미확인
 - 파이프라인 테스트: patch.zip 자동 검증·커밋·배포 확인 (2026-12-29)
+- infra-tools-01 (2026-12-29): `tools/areas.json` 영역 잠금 설정 신설, `tools/check-assets.mjs` 개편(엄격/`--use-index`/`--manifest`, ANIMS 프레임·JSON 키 검사). 코드팩에서 `--use-index` 통과, 실제 PNG 엄격 모드·CI는 미확인
