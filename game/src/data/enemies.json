@@ -116,7 +116,7 @@
     "damage": 25
    },
    "summon": {
-    "count": 6,
+    "count": 10,
     "radius": 90,
     "type": "jiangshi"
    },
@@ -158,7 +158,7 @@
     "damage": 26
    },
    "summon": {
-    "count": 5,
+    "count": 9,
     "radius": 90,
     "type": "bandit"
    }
@@ -175,7 +175,8 @@
    "patterns": [
     "cross",
     "dash",
-    "ring"
+    "ring",
+    "summon"
    ],
    "cross": {
     "length": 320,
@@ -193,6 +194,13 @@
     "count": 22,
     "speed": 105,
     "damage": 14
+   },
+   "summon": {
+    "count": 8,
+    "radius": 100,
+    "type": "blooddemon",
+    "extraType": "sorcerer",
+    "extraCount": 2
    }
   },
   "ice": {
@@ -232,8 +240,8 @@
     "damage": 24
    },
    "frost": {
-    "wolves": 3,
-    "guards": 3,
+    "wolves": 5,
+    "guards": 5,
     "radius": 90,
     "count": 14,
     "speed": 105,
@@ -264,7 +272,7 @@
   }
  },
  "bossScale": {
-  "hp": 2.4,
+  "hp": 6.0,
   "atk": 1.4,
   "interval": 0.8,
   "suraHp": 3.2,

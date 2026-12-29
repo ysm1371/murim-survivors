@@ -13,8 +13,10 @@ export const lateMult = (t: number) => 1 + (W.late.mult - 1) * Phaser.Math.Clamp
 
 const isRanged = (t: EnemyType) => 'ranged' in E.types[t] || 'spikeCast' in E.types[t];
 
-/** 목함·봉화대를 뺀 동시 적 수 */
-const alive = (s: Battle) => s.foes.getChildren().filter(f => !f.getData('prop')).length;
+/** 엘리트 등급별 슬롯 점유량 (3티어 흑마기는 예약) */
+const SLOT = [1, 1.5, 2, 3];
+/** 보스·목함·봉화대를 뺀 동시 적 슬롯 합계 */
+export const alive = (s: Battle) => s.foes.getChildren().reduce((n, f) => f.getData('prop') || f.getData('boss') ? n : n + SLOT[f.getData('eliteTier') ?? 0], 0);
 
 const lastPos = new WeakMap<Battle, { x: number; y: number }>();
 
@@ -40,6 +42,9 @@ function relocate(s: Battle) {
 
 export function updateSpawner(s: Battle, dt: number) {
   relocate(s);
+  // 첫 보스전: 웨이브·러시·습격을 모두 멈추고 보스 소환만 남김
+  const firstBoss = !!s.boss?.active && s.boss.getData('tier') === 0;
+  if (firstBoss) return;
   const min = Math.min(s.time_, W.bossAt) / 60, d = difficulty(s.time_, s.endless);
   s.spawnAcc += dt * (W.base + W.perMin * min) * (s.boss ? (s.endless ? W.endless.bossSpawnRate : W.bossSpawnRate) : 1) * lateMult(s.time_) * d.rate * STAGES.find(x => x.id === s.stage)!.rate;
   const base = Object.entries([...W.stages[s.stage as keyof typeof W.stages]].reverse().find(w => s.time_ >= w.from)!.mix) as [EnemyType, number][];

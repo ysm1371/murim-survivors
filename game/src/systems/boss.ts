@@ -10,6 +10,10 @@ import STAGES from '../data/stages.json';
 import type Battle from '../scenes/Battle';
 import { shoot, spawnEnemy, type EnemyType } from './enemies';
 import { fx } from './damage';
+import { drop } from './drops';
+import { deathFx } from './juice';
+import { alive } from './spawner';
+import type { EliteTier } from './elite';
 import { DEPTH_GROUND_FX, flat, footY, GROUND_SQUASH, HERO_FOOT } from './ground';
 import { addChill, startDesperation } from './stages/icePlains';
 import { iceSpikes } from './iceFx';
@@ -21,7 +25,7 @@ import type { Sprite } from '../scenes/Battle';
 export type { Mark } from './telegraph';
 export interface BossCfg {
   key: string; name: string; hp: number; speed: number; damage: number; sizeMult: number; telegraph: number; interval: number; patterns: string[];
-  leap?: { radius: number; damage: number }; summon?: { count: number; radius: number; type: string };
+  leap?: { radius: number; damage: number }; summon?: { count: number; radius: number; type: string; extraType?: string; extraCount?: number };
   ring?: { count: number; speed: number; damage: number }; fan?: { radius: number; arc: number; damage: number };
   dash?: { count: number; length: number; width: number; time: number; damage: number }; cross?: { length: number; width: number; damage: number };
   spears?: { count: number; rageCount: number; spread: number; length: number; width: number; damage: number };
@@ -38,6 +42,31 @@ export function bossOf(stage: string): BossCfg {
 }
 const clamp = (v: number) => Phaser.Math.Clamp(v, 40, D.map - 40);
 
+/** 첫 보스 전용 아레나: 남은 잡몹을 경험치로 바꾸고 진행 중인 습격을 끝냄 */
+function clearArena(s: Battle) {
+  for (const f of (s.foes.getChildren() as Sprite[]).filter(f => f.active && !f.getData('prop') && !f.getData('boss'))) {
+    const fy = footY(f);
+    s.kills++;
+    drop(s, 'xp', f.x, fy);
+    if (f.getData('elite')) drop(s, 'xp', f.x + 6, fy, W.elite.xp * (f.getData('eliteTier') === 2 ? 3 : 1));
+    deathFx(s, f);
+    f.destroy();
+  }
+  s.raid.until = 0; s.raid.warned = false;
+}
+
+/** 보스 소환 몹의 엘리트 등급: 보스전이 길어질수록 확률 상승 */
+function rollBossSummonTier(elapsed: number): EliteTier {
+  const [t1, t2] = elapsed < 20 ? [0.1, 0] : elapsed < 45 ? [0.25, 0.05] : elapsed < 75 ? [0.35, 0.15] : [0.4, 0.25];
+  const r = Math.random();
+  return (r < t2 ? 2 : r < t2 + t1 ? 1 : 0) as EliteTier;
+}
+/** 보스 소환: 소환 몹마다 등급을 따로 굴림 */
+function summonMob(s: Battle, b: Sprite, type: EnemyType, x: number, y: number) {
+  const elapsed = s.time_ - (b.getData('spawnedAt') ?? s.time_);
+  return spawnEnemy(s, type, x, y, { tier: rollBossSummonTier(elapsed) });
+}
+
 /** tier 0: 10분 보스, 1 이상: 무한 생존의 강화 보스 */
 export function spawnBoss(s: Battle, tier = 0) {
   const B = bossOf(s.stage), E = W.endless.boss, base = difficulty(s.time_, false);
@@ -47,6 +76,8 @@ export function spawnBoss(s: Battle, tier = 0) {
   const hp = B.hp * st.boss.hp * X.hp * (mode.sura ? X.suraHp : 1) * (1 + E.hp * tier) * Math.pow(X.endlessHp, tier),
     atk = base.atk / (mode.sura ? 1.8 : 1) * st.boss.atk * X.atk * (mode.sura ? X.suraAtk : 1) * (1 + E.atk * tier) * Math.pow(X.endlessAtk, tier), spd = base.speed * st.speedMult * Math.min(E.speedMax, 1 + E.speed * tier);
   const name = tier ? `강화 · ${B.name}` : B.name;
+  // 훈련장의 보스 시험 소환은 허수아비를 지우지 않음
+  if (tier === 0 && !s.training) clearArena(s);
   // 화면 밖에서 등장 (맵 안쪽 방향의 위 또는 아래)
   const v = s.cameras.main.worldView;
   const x = clamp(s.hero.x), y = clamp(s.hero.y > D.map / 2 ? v.y - W.margin : v.bottom + W.margin);
@@ -56,7 +87,7 @@ export function spawnBoss(s: Battle, tier = 0) {
   f.setData('baseTint', tier ? 0xffb0b0 : 0);
   s.foes.add(f);
   f.setData({ type: 'boss', boss: true, tier, name, atk, hp, maxHp: hp, speed: B.speed * spd, damage: B.damage * atk, rx: 28, ry: 36,
-    kb: 0, burn: 0, burnDps: 0, burnTick: 0, burnSrc: '', bladeT: 0, casting: false, next: 2, pattern: 0, move: null });
+    kb: 0, burn: 0, burnDps: 0, burnTick: 0, burnSrc: '', bladeT: 0, casting: false, next: 2, pattern: 0, move: null, spawnedAt: s.time_ });
   safePlay(f, B.key);
   s.boss = f;
   s.bossWarn = s.time_ + 2.5;
@@ -180,22 +211,29 @@ export function updateBoss(s: Battle, dt: number) {
       strike(s, angles.some(a => inLine(s.hero.x, s.hero.y, x, y, a, C.length, C.width * 2)), C.damage);
     });
   } else if (pattern === 'summon') {
-    const S = B.summon!;
-    const spots = Array.from({ length: S.count }, (_, i) => {
-      const a = Math.PI * 2 * i / S.count;
-      return [clamp(b.x + Math.cos(a) * S.radius), clamp(b.y + Math.sin(a) * S.radius)];
+    const S = B.summon!, extra = S.extraType ? S.extraCount ?? 0 : 0, total = S.count + extra;
+    const spots = Array.from({ length: total }, (_, i) => {
+      const a = Math.PI * 2 * i / total;
+      // 추가 몹은 원 둘레에 고르게 끼워 넣음
+      const type = Math.floor((i + 1) * extra / total) > Math.floor(i * extra / total) ? S.extraType! : S.type;
+      return [clamp(b.x + Math.cos(a) * S.radius), clamp(b.y + Math.sin(a) * S.radius), type as EnemyType] as const;
     });
     spots.forEach(([x, y]) => mark(s, { x, y, r: 18 }));
     later(() => {
       end();
-      const nokrim = B.key === 'boss_nokrim';
+      const nokrim = B.key === 'boss_nokrim', blood = B.key === 'boss_blood';
       if (nokrim) {
         ring(s, b.x, b.y + HERO_FOOT, 130, 0xc98a2a, 9, 0.15); ring(s, b.x, b.y + HERO_FOOT, 105, 0xffd35a, 4, 0.15);
         s.cameras.main.shake(200, 0.004);
       }
-      for (const [x, y] of spots) if (s.foes.getLength() < W.max) {
-        const foot = footY(spawnEnemy(s, S.type as EnemyType, x, y));
+      if (blood) {
+        ring(s, b.x, b.y + HERO_FOOT, 130, 0xb8142a, 10, 0.15); ring(s, b.x, b.y + HERO_FOOT, 105, 0xff4055, 4, 0.15);
+        s.cameras.main.shake(200, 0.004);
+      }
+      for (const [x, y, type] of spots) if (alive(s) < W.max) {
+        const foot = footY(summonMob(s, b, type, x, y));
         if (nokrim) { puff(s, x, foot, 6, 24); scatter(s, x, foot - 6, [0xff3b22, 0xc41c10, 0xff8a3a], 8, 30, 380); }
+        else if (blood) { ring(s, x, foot, 22, 0xb8142a, 4, 0.3); scatter(s, x, foot - 6, BLOOD, 8, 30, 380); }
         else { talisman(s, x, foot); for (let i = 0; i < 6; i++) rise(s, x + Phaser.Math.Between(-13, 13), foot - Phaser.Math.Between(0, 6), i * 45); }
       }
     });
@@ -459,7 +497,7 @@ function icePattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later: (f
     later(() => {
       end(); sfx('ice_burst');
       burst(s, 'frost-nova', x, y, { scale: 1.1, flat: true });
-      for (const [px, py, type] of spots) if (s.foes.getLength() < W.max) spawnEnemy(s, type, px, py);
+      for (const [px, py, type] of spots) if (alive(s) < W.max) summonMob(s, b, type, px, py);
       const speed = C.speed * STAGES.find(v => v.id === 'ice')!.boss.tempo;
       for (let i = 0; i < C.count; i++) shoot(s, b.x, b.y, Math.PI * 2 * i / C.count, speed, C.damage * d.atk, C.chill);
       // 시인성: 이번에 쏜 냉기탄만 청백 틴트·1.25배 (판정은 그대로)
