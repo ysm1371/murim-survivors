@@ -69,7 +69,10 @@ export function masteryBonus(): Record<string, Mastery> {
   const have = load().mastery;
   return Object.fromEntries([...SKILLS, ...MERGES].map(({ id }) => {
     const merge = MERGES.some(m => m.id === id), act = activeIds(id);
-    const tier = Math.max(0, ...(act.length ? act : [id]).map(x => tierOf(have[x] ?? 0)));
+    // 심법 2종 합성은 공격 재료가 없으므로 재료 전체의 숙련도를 반영
+    const mObj = MERGES.find(m => m.id === id);
+    const ids = act.length ? act : mObj ? mObj.mats : [id];
+    const tier = Math.max(0, ...ids.map(x => tierOf(have[x] ?? 0)));
     return [id, {
       dmg: (tier >= 1 ? M.damage : 1) * (merge && tier >= 3 ? M.mergeMaxDamage : 1),
       cd: tier >= 2 ? M.cooldown : 1, hits: tier >= 3 ? 1 : 0,

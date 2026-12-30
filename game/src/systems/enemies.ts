@@ -116,7 +116,7 @@ export function updateEnemies(s: Battle, dt: number) {
     if (d.kb > 0) {
       d.kb -= dt;
       const v = d.kv ?? 200;
-      const res = d.kbRes ?? 0, push = v * (1 - res) * dt, walk = speed * res * dt;
+      const res = d.kbRes ?? 0, push = v * (1 + Math.min(0.6, s.passive('ganggi_mind') * 5)) * (1 - res) * dt, walk = speed * res * dt;
       f.x = Phaser.Math.Clamp(f.x + d.kx * push + Math.cos(dir) * walk, 0, D.map); f.y = Phaser.Math.Clamp(f.y + d.ky * push + Math.sin(dir) * walk, 0, D.map);
     }
     else { f.x += Math.cos(dir) * speed * dt; f.y += Math.sin(dir) * speed * dt; }

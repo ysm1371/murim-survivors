@@ -5,6 +5,7 @@ import ITEMS from '../data/items.json';
 import { load, persist } from './save';
 import { lvText, maxOf, hitsOf, mergePower, mergeStats, passivePower, totalPower, venomRate } from './levels';
 import { cooldownOf, dashCooldown } from './cooldown';
+import { buffDuration } from './combat/buffs';
 import type Battle from '../scenes/Battle';
 
 export interface Owned { id: string; level: number; power: number; cd: number; tick?: number; lastCast?: number; inherit?: Record<string, number>; extra?: number; boost?: number; reserve?: boolean }
@@ -108,11 +109,19 @@ export function sanitizeChoices(s: Battle, list: Choice[]): Choice[] {
   return next;
 }
 
+/** 합성 결과가 일반 액티브 칸에 들어갈 자리가 있는지 (예비 칸·심법은 칸을 비우지 않음) */
+function canFitMerge(s: Battle, m: (typeof MERGES)[number]) {
+  const isP = (id: string) => SKILLS.some(k => k.id === id && !k.act);
+  const curAct = s.owned.filter(o => !o.reserve && !isP(o.id)).length;
+  const freedAct = m.mats.filter(id => { const o = s.owned.find(x => x.id === id); return o && !o.reserve && !isP(id); }).length;
+  return curAct - freedAct < G.slots;
+}
+
 export function rollChoices(s: Battle): Choice[] {
   // 궁극기는 한 판에 1종만
   const hasUlt = MERGES.some(m => m.ultimate && (s.completedEvolutions.has(m.id) || s.owned.some(o => o.id === m.id)));
   // 합성 조건을 채우면 합성 카드 확정 등장
-  const out: Choice[] = MERGES.filter(m => m.mats.every(id => s.owned.some(o => o.id === id && o.level >= s.mergeLv) && !s.completedEvolutions.has(m.id)) && s.scrolls >= (m.scrollCost ?? 0) && !(m.ultimate && hasUlt))
+  const out: Choice[] = MERGES.filter(m => m.mats.every(id => s.owned.some(o => o.id === id && o.level >= s.mergeLv) && !s.completedEvolutions.has(m.id)) && s.scrolls >= (m.scrollCost ?? 0) && !(m.ultimate && hasUlt) && canFitMerge(s, m))
     .slice(0, 3).map(m => ({ kind: 'merge', id: m.id, rank: '합성', mult: 1, color: '#ff9f43' }));
   const pool = basePool(s);
   while (out.length < 3 && pool.length) out.push(drawCard(s, pool));
@@ -122,13 +131,17 @@ export function rollChoices(s: Battle): Choice[] {
 
 const pct = (v: number) => Math.round(v * 100);
 function passiveText(id: string, power: number) {
-  const v = SKILLS.find(k => k.id === id)!.value! * power;
+  const v = (SKILLS.find(k => k.id === id)?.value ?? 0) * power;
   if (id === 'light_step') return `이속 +${pct(Math.min(0.4, v))}%\n대시 재사용 -${pct(Math.min(0.5, v * 1.25))}%`;
   if (id === 'iron_shirt') return `받는 피해 -${pct(Math.min(D.player.maxDR, v))}%`;
   if (id === 'blood_siphon') return `처치 흡혈 ${(v * 100).toFixed(1)}%\n(레벨↑ 필요 처치↓)`;
   if (id === 'inner_eye') return `치명타 +${(v * 100).toFixed(1)}%\n치명 피해 +${pct(v * 2.4)}%`;
   if (id === 'lotus_array') return `범위 +${pct(v)}%\n경험치 +${pct(v * 1.25)}%`;
   if (id === 'frost_heart') return `최대 체력 +${pct(Math.min(0.15, v))}%\n둔화 적 피해 +${pct(Math.min(0.3, v * 2))}%`;
+  if (id === 'zaha_mind') return `모든 피해 +${pct(Math.min(0.2, v))}%\n정예·보스 피해 +${pct(Math.min(0.28, v * 1.4))}%`;
+  if (id === 'ganggi_mind') return `보스 방어무시 +${(Math.min(0.15, v) * 100).toFixed(1)}%\n넉백 거리 +${pct(Math.min(0.6, v * 5))}%`;
+  if (id === 'burst_body') return `치명 피해 +${pct(Math.min(0.35, v))}%\n모든 피해 +${pct(Math.min(0.12, v * 0.28))}%`;
+  if (id === 'open_gates') return `치명타 +${(Math.min(0.12, v) * 100).toFixed(1)}%\n이속 +${pct(Math.min(0.15, v * 1.2))}%`;
   if (id === 'gale_haste') return `공속 +${pct(v)}%`;
   return `초당 체력 +${v.toFixed(2)}`;
 }
@@ -167,16 +180,24 @@ export function describe(s: Battle, c: Choice): CardText {
   if (c.kind === 'merge') {
     const m = MERGES.find(m => m.id === c.id)!;
     const mats = s.owned.filter(o => m.mats.includes(o.id));
-    const n = mergeNumbers(s, c.id, { level: 1 + s.plus, power: mergePower(mats.filter(o => SKILLS.find(k => k.id === o.id)!.act)) });
+    const act = mats.filter(o => SKILLS.find(k => k.id === o.id)!.act);
+    const src = act.length ? act : mats; // 심법 2종 합성은 심법 레벨·희귀도 계승
+    const n = mergeNumbers(s, c.id, { level: 1 + s.plus, power: mergePower(src) });
+    const fixed = (m as any).fixedCd === true;
     const keep = m.mats.filter(id => !SKILLS.find(k => k.id === id)!.act).map(nameOf);
-    const lines = [m.desc, `Lv.${1 + s.plus} 피해 ${n.damage}${'perLevel' in m ? ` · ${m.countName} ${n.st.count}${m.unit}` : ''}${m.id === 'samjae_array' || m.id === 'sky_kick' ? '' : ` · ${m.id === 'meteor_flash' ? '대시 ' : ''}재사용 ${n.cd.toFixed(2)}초`}`, `레벨업으로 최대 Lv.${maxOf(c.id)} 성장`];
+    const lines = [m.desc, fixed ? `Lv.${1 + s.plus} 지속 ${buffDuration(1 + s.plus)}초 · 고정 재사용 ${m.cooldown}초` : `Lv.${1 + s.plus} 피해 ${n.damage}${'perLevel' in m ? ` · ${m.countName} ${n.st.count}${m.unit}` : ''}${m.id === 'samjae_array' || m.id === 'sky_kick' ? '' : ` · ${m.id === 'meteor_flash' ? '대시 ' : ''}재사용 ${n.cd.toFixed(2)}초`}`, `레벨업으로 최대 Lv.${maxOf(c.id)} 성장`];
     if (m.id === 'venom_rain') lines.push(`중독 초당 ${pct(venomRate(1 + s.plus))}%`);
-    if (keep.length) lines.push(`${keep[0]} 효과 유지`);
+    if (keep.length) lines.push(`${keep.join(' · ')} 효과 유지`);
     return { title: m.name, sub: `${m.mats.map(nameOf).join(' + ')}\n합성 필요 Lv.${s.mergeLv}`, desc: [badge(m), ...lines].join('\n'), recipes: [] };
   }
   if (c.kind === 'up') {
     const o = s.owned.find(o => o.id === c.id)!;
     const a = mergeNumbers(s, c.id, o), b = mergeNumbers(s, c.id, upgraded(o, c));
+    if ((a.m as any).fixedCd === true) {
+      const lines = [`지속 ${buffDuration(o.level)} → ${buffDuration(o.level + 1)}초`, `고정 재사용 ${a.m.cooldown}초`];
+      if (o.level + 1 >= 10) lines.push('★ 공백 없음 (상시 유지)');
+      return { title: `${c.rank} · ${a.m.name}`, sub: `${lvText(c.id, o.level, s.plus)} → Lv.${o.level + 1}`, desc: [badge(a.m), ...lines].join('\n'), recipes: [] };
+    }
     const lines = [`피해 ${a.damage} → ${b.damage}`];
     if (a.aura) lines.push(`화염막 ${a.aura} → ${b.aura}`);
     if (c.id !== 'samjae_array' && c.id !== 'sky_kick') lines.push(`${c.id === 'meteor_flash' ? '대시 ' : ''}재사용 ${a.cd.toFixed(2)} → ${b.cd.toFixed(2)}초`);
@@ -204,11 +225,12 @@ export function applyChoice(s: Battle, c: Choice) {
     const mats = s.owned.filter(o => m.mats.includes(o.id));
     const act = mats.filter(o => SKILLS.find(k => k.id === o.id)!.act);
     const inherit = Object.fromEntries(mats.filter(o => !act.includes(o)).map(o => [o.id, passivePower(o)]));
+    const src = act.length ? act : mats;
     // 일반 칸의 공격 재료 자리에 배치, 없으면 뒤에 추가 (결과물은 reserve 아님)
     const anchor = mats.find(o => !o.reserve && SKILLS.find(k => k.id === o.id)?.act);
     const at = anchor ? s.owned.slice(0, s.owned.indexOf(anchor)).filter(o => !m.mats.includes(o.id)).length : s.owned.length;
     s.owned = s.owned.filter(o => !m.mats.includes(o.id));
-    s.owned.splice(at, 0, { id: m.id, level: 1 + s.plus, power: mergePower(act), cd: 0, inherit });
+    s.owned.splice(at, 0, { id: m.id, level: 1 + s.plus, power: mergePower(src), cd: 0, inherit });
     s.completedEvolutions.add(m.id);
     const cost = m.scrollCost ?? 0;
     s.scrolls -= cost; s.scrollsUsed += cost;

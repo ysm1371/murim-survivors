@@ -5,8 +5,10 @@ import type { Sprite } from '../../scenes/Battle';
 import { passivePower } from '../levels';
 
 export function passiveValue(s: Battle, id: string): number {
-  const base = SKILLS.find(k => k.id === id)!.value!;
-  return s.owned.reduce((sum, o) => sum + base * s.mastery[id].passive * ((!o.reserve && o.id === id ? passivePower(o) : 0) + (o.inherit?.[id] ?? 0)), 0);
+  const k = SKILLS.find(x => x.id === id);
+  if (!k?.value) return 0; // 미등록·수치 없는 심법
+  const base = k.value, mastery = s.mastery[id]?.passive ?? 1;
+  return s.owned.reduce((sum, o) => sum + base * mastery * ((!o.reserve && o.id === id ? passivePower(o) : 0) + (o.inherit?.[id] ?? 0)), 0);
 }
 export function siphon(s: Battle) {
   const o = s.owned.find(o => o.id === 'blood_siphon' && !o.reserve), p = s.passive('blood_siphon');

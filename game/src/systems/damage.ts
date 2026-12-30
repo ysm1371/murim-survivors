@@ -13,6 +13,7 @@ import { deathFx, impact, react } from './juice';
 import { burst, scatter } from './vfx';
 import { bodyY, footY } from './ground';
 import { FONT, view } from './screen';
+import { buffMods } from './combat/buffs';
 import type Battle from '../scenes/Battle';
 import type { Sprite } from '../scenes/Battle';
 
@@ -37,14 +38,18 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
   const prop = f.getData('prop');
   const sure = canCrit && !prop && s.windCrit;
   if (sure) s.windCrit = false;
-  const crit = sure || (canCrit && Math.random() < s.stats.crit + s.passive('inner_eye'));
+  const bm = buffMods(s);
+  const crit = sure || (canCrit && Math.random() < s.stats.crit + s.passive('inner_eye') + Math.min(0.12, s.passive('open_gates')) + bm.crit);
   const orb = STAGES.find(x => x.id === s.stage)!.orb;
   const frost = f.getData('chill') > 0 ? 1 + Math.min(0.3, s.passive('frost_heart') * 2) : 1;
   // 중독 취약: 맹독에 걸린 적은 모든 피해 +15%
   const venom = !prop && (f.getData('poisonTill') ?? 0) > s.time_ ? 1.15 : 1;
   // 보스 전용 방어력 (일반·엘리트 몹은 0)
-  const bossDef = f === s.boss ? Math.max(0, (f.getData('def') ?? 0) - (s.stats.armorPen ?? 0)) : 0;
-  const raw = amount * venom * frost * (orb && s.buff > 0 ? 1 + orb.dmg : 1) * s.stats.dmg * (s.mastery[src]?.dmg ?? 1) * (crit ? D.player.critMult + (s.stats.critDmg ?? 0) + s.passive('inner_eye') * 2.4 : 1);
+  const bossDef = f === s.boss ? Math.max(0, (f.getData('def') ?? 0) - (s.stats.armorPen ?? 0) - Math.min(0.15, s.passive('ganggi_mind'))) : 0;
+  // 자하심법(정예·보스 추가)·폭기연신 피해 배율
+  const zaha = 1 + Math.min(0.2, s.passive('zaha_mind')) + (f === s.boss || f.getData('elite') ? Math.min(0.28, s.passive('zaha_mind') * 1.4) : 0);
+  const burstMult = 1 + Math.min(0.12, s.passive('burst_body') * 0.28);
+  const raw = amount * venom * frost * (orb && s.buff > 0 ? 1 + orb.dmg : 1) * s.stats.dmg * (s.mastery[src]?.dmg ?? 1) * zaha * burstMult * bm.dmgMult * (crit ? D.player.critMult + (s.stats.critDmg ?? 0) + s.passive('inner_eye') * 2.4 + Math.min(0.35, s.passive('burst_body')) + bm.critDmg : 1);
   // 최소 피해 1은 보스에게만 보장 (그 외는 기존 반올림 그대로)
   const dmg = f === s.boss ? Math.max(1, Math.round(raw * (1 - bossDef))) : Math.round(raw);
   const hp = f.getData('hp');

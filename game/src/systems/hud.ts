@@ -8,6 +8,7 @@ import STAGES from '../data/stages.json';
 import { bossOf } from './boss';
 import SKILLS from '../data/skills.json';
 import MERGES from '../data/merges.json';
+import { buffStatus } from './combat/buffs';
 import type Battle from '../scenes/Battle';
 import { FONT, safeArea, view } from './screen';
 import { settings } from './settings';
@@ -127,7 +128,8 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     const sx = pill.visible ? pill.x + 15 : top.x + top.displayWidth + 8;
     scIcon.setPosition(sx + 9, y); scText.setPosition(sx + 21, y - scText.height / 2);
     const orb = STAGES.find(x => x.id === s.stage)!.orb;
-    buff.setColor(s.ice ? '#9fe0ff' : '#ff6070').setText(s.ice ? iceStatus(s) : s.buff > 0 && orb ? `혈기 ${Math.ceil(s.buff)}초 (피해+${Math.round(orb.dmg * 100)}%·공속+${Math.round(orb.atkSpeed * 100)}%)` : '');
+    const stageText = s.ice ? iceStatus(s) : s.buff > 0 && orb ? `혈기 ${Math.ceil(s.buff)}초 (피해+${Math.round(orb.dmg * 100)}%·공속+${Math.round(orb.atkSpeed * 100)}%)` : '';
+    buff.setColor(s.ice ? '#9fe0ff' : '#ff6070').setText([stageText, buffStatus(s)].filter(Boolean).join(' · '));
     raid.setVisible(s.time_ < s.raidWarn).setPosition(w / 2, h * (w > h ? 0.2 : 0.23));
     const a = safeArea(ui.scale), k = settings.uiScale, full = view.w / k, x0 = -a.l / k;
     g.clear().fillStyle(0x222233).fillRect(x0, -a.t / k, full, 6).fillStyle(s.level >= maxLv() ? 0xffd35a : 0x5ad1ff).fillRect(x0, -a.t / k, full * s.xp / needXp(s.level), 6);
@@ -151,6 +153,7 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
       }
       u.label.setText(m ? `★${o.level}` : `Lv.${o.level}`).setColor(m ? '#ffd35a' : '#fff');
       if (m) g.lineStyle(2, 0xffd35a).strokeRect(u.x - 19, u.y - 19, 38, 38);
+      if ((s.skillBuffs[o.id]?.on ?? 0) > 0) g.lineStyle(3, o.id === 'cheonsal_aura' ? 0xff4060 : 0x40f0ff).strokeRect(u.x - 20, u.y - 20, 40, 40);
       if (k.cooldown && o.id !== 'meteor_flash' && o.id !== 'samjae_array') pie(u.x, u.y, 17, o.cd / cooldownOf(s, o.id));
     });
     pie(w - 55, h - 75, 28, s.dashCd / s.dashMax);

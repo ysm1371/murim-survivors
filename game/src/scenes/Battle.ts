@@ -37,6 +37,7 @@ import { HERO_R, type Field } from '../systems/obstacles';
 import { getStageHook, type Ice, type StageHook } from '../systems/stages/registry';
 import { dash } from '../systems/combat/dash';
 import { frostGuard, passiveValue, siphon, syncFrost } from '../systems/combat/passives';
+import { buffMods, updateBuffs, type SkillBuff } from '../systems/combat/buffs';
 import { drawMarks, type Mark } from '../systems/telegraph';
 import { uniques } from '../systems/items';
 import { load } from '../systems/save';
@@ -56,6 +57,7 @@ export default class Battle extends Phaser.Scene {
   aimArrow?: Phaser.GameObjects.Triangle;
   owned: Owned[] = []; completedEvolutions = new Set<string>(); damage: Record<string, number> = {};
   shots: Shot[] = []; bullets: Bullet[] = []; marks: Mark[] = []; blades: Sprite[] = []; aura?: Phaser.GameObjects.Sprite; floor!: Phaser.GameObjects.Graphics; wells: Well[] = []; pillars: Pillar[] = []; jumpCd = 0; ghost = 0; field!: Field; outline: Phaser.GameObjects.Sprite[] = []; aura2?: Phaser.GameObjects.Image; tier = 0;
+  skillBuffs: Record<string, SkillBuff> = {};
   scrolls = 0; scrollsUsed = 0; scrollMiss = 0; scrollAt = 0;
   /** 이번 판에만 유효한 비급 밴. save에 저장하지 않음 */
   runBanned = new Set<string>(); runBanCount = 0;
@@ -101,7 +103,7 @@ export default class Battle extends Phaser.Scene {
     this.events.once('shutdown', () => { this.runBanned.clear(); this.runBanCount = 0; });
     this.controls.manual = this.controls.aiming = false; this.controls.move.set(0, 0); this.controls.aim.set(1, 0); this.face.set(1, 0);
     const stats = combatStats(), stage = STAGES.find(x => x.id === data.stage) ?? STAGES[0];
-    Object.assign(this, { stats, mastery: masteryBonus(), stage: stage.id, scrolls: 0, scrollsUsed: 0, scrollMiss: 0, scrollAt: 0, runBanned: new Set<string>(), runBanCount: 0, pickups: [], boxTimer: DROPS.box.interval, silver: 0, stones: 0,
+    Object.assign(this, { stats, mastery: masteryBonus(), stage: stage.id, skillBuffs: {}, scrolls: 0, scrollsUsed: 0, scrollMiss: 0, scrollAt: 0, runBanned: new Set<string>(), runBanCount: 0, pickups: [], boxTimer: DROPS.box.interval, silver: 0, stones: 0,
       tally: { crit: 0, brk: 0, boss: 0, move: 0, well: 0, siphon: 0, raid: 0, eboss: 0 }, killsBy: {}, bossBy: {}, passiveSec: {}, frostAdd: 0, frostAt: 0, hp: stats.hp, time_: 0, kills: 0, spawnAcc: 0, level: 1, xp: 0, pending: 0, rerolls: stats.rerolls, speed: 1,
       honwonUsed: false, siphonN: 0, siphonAt: 0, baseArea: stats.area, invuln: 0, air: 0, jumpCd: 0, ghost: 0, outline: [], dashT: 0, dashCd: 0, fxCount: 0, textCount: 0, over: '', paused: false, boss: undefined, aura: undefined,
       relic: relicSet(), gauntletN: 0, hyunmuAt: 0, boltAt: 0, bloodAt: 0, dragonAt: 0, windAt: 0, windUntil: 0, windCrit: false,
@@ -192,7 +194,7 @@ export default class Battle extends Phaser.Scene {
   swing(a: number) { this.atkT = 0.22; this.atkFlip = Math.cos(a) < 0; }
   jump() {
     if (this.air > 0 || this.jumpCd > 0) { if (this.jumpCd <= 0.15) this.jumpBuf = 0.15; return; }
-    this.tally.move++; this.air = D.player.jump; this.jumpCd = D.player.jumpCooldown * this.cdMult; this.jumpBuf = 0;
+    this.tally.move++; this.air = D.player.jump; this.jumpCd = D.player.jumpCooldown * buffMods(this).moveCdMult * this.cdMult; this.jumpBuf = 0;
     sfx('move'); relicMove(this);
     this.invuln = Math.max(this.invuln, D.player.jump + D.player.landInvuln);
   }
@@ -296,11 +298,12 @@ export default class Battle extends Phaser.Scene {
     const p = D.player, h = this.hero, c = this.controls;
     this.time_ += dt;
     this.buff -= dt; this.invuln -= dt; this.air -= dt; this.dashCd -= dt; this.jumpCd -= dt; this.ghost -= dt;
+    updateBuffs(this, dt);
     this.hp = Math.min(this.stats.hp, this.hp + this.passive('breathing') * dt);
     this.syncFrost();
     this.stats.area = this.baseArea * (1 + this.passive('lotus_array'));
     // 패시브 숙련도: 장착(합성 내장 포함) 상태로 보낸 시간
-    for (const id of new Set(this.owned.flatMap(o => [o.id, ...(MERGES.find(m => m.id === o.id)?.mats ?? [])]))) {
+    for (const id of new Set(this.owned.filter(o => !o.reserve).flatMap(o => [o.id, ...(MERGES.find(m => m.id === o.id)?.mats ?? [])]))) {
       if (SKILLS.some(k => k.id === id && !k.act)) this.passiveSec[id] = (this.passiveSec[id] ?? 0) + dt;
     }
 
@@ -309,7 +312,7 @@ export default class Battle extends Phaser.Scene {
     if (c.manual && !c.aiming && c.move.lengthSq() > 0.01) c.aim.copy(this.face);
     if (!this.aimArrow?.active) this.aimArrow = this.add.triangle(0, 0, 0, 0, 10, 5, 0, 10, 0xffd35a, 0.85).setDepth(7);
     this.aimArrow.setVisible(c.manual).setPosition(this.hero.x + c.aim.x * 24, this.hero.y + 18 + c.aim.y * 16).setRotation(c.aim.angle());
-    const run = p.speed * this.stats.move * (1 + Math.min(0.4, this.passive('light_step'))) * (this.time_ < this.windUntil ? 1.12 : 1) * (this.stageHook?.speed(this) ?? 1);
+    const run = p.speed * this.stats.move * (1 + Math.min(0.4, this.passive('light_step'))) * (1 + Math.min(0.15, this.passive('open_gates') * 1.2)) * (this.time_ < this.windUntil ? 1.12 : 1) * (this.stageHook?.speed(this) ?? 1);
     // 평지는 관성 없음. 진한 빙판(답설무흔화 미착용)에서만 직전 속도가 서서히 감쇠
     let vx = c.move.x * run, vy = c.move.y * run;
     const g = this.glide;
