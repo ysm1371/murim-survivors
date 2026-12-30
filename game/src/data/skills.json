@@ -198,5 +198,37 @@
   "name": "현빙심결",
   "act": false,
   "value": 0.07
+ },
+ {
+  "id": "plum_sword",
+  "sect": "화산파",
+  "category": "참격",
+  "brief": "전방 쾌검 찌르기 · 매화 검기",
+  "name": "매화검법",
+  "act": true,
+  "damage": 13,
+  "cooldown": 1.15,
+  "range": 82,
+  "arc": 70
+ },
+ {
+  "id": "sky_sword",
+  "sect": "남궁세가",
+  "category": "참격",
+  "brief": "전방 창천 검기 파동 · 직선 관통",
+  "name": "창천무애검법",
+  "act": true,
+  "damage": 17,
+  "cooldown": 1.7,
+  "range": 145,
+  "arc": 48
+ },
+ {
+  "id": "zaha_mind",
+  "sect": "화산파",
+  "brief": "모든 피해 · 정예·보스 추가 피해",
+  "name": "자하심법",
+  "act": false,
+  "value": 0.05
  }
 ]

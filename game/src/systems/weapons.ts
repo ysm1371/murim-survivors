@@ -10,7 +10,7 @@ import { safePlay } from './anim';
 import { fx, hit } from './damage';
 import { blade, burst, ember, ghost, playVfx, px, scatter, take } from './vfx';
 import { bodyY, depthAt, DEPTH_GROUND_FX, FALL_ORIGIN_Y, flat, footY, GROUND_SQUASH, HERO_FOOT } from './ground';
-import { sword36, taiji, tathagata } from './ultimate';
+import { emperorSword, plum24Swords, sword36, taiji, tathagata } from './ultimate';
 import { onCast } from './gear';
 import type { Owned } from './growth';
 import { hitPower, hitsOf, levelArea, mergeStats, venomRate } from './levels';
@@ -423,6 +423,33 @@ function cast(s: Battle, o: Owned): boolean {
         if (k.id === 'flame_blade') { f.setData({ burn: 2, burnDps: dmg * 0.25, burnSrc: k.id }); f.setTint(0xff9966); }
         hit(s, f, dmg, k.id);
       }
+    } else if (k.id === 'plum_sword') {
+      s.swing(dir); sfx('swish');
+      const R = range * s.stats.area, half = Phaser.Math.DegToRad(k.arc! / 2);
+      // 쾌검 3갈래 찌르기 + 흩날리는 매화 꽃잎
+      for (let j = 0; j < 3; j++) {
+        const a = dir + (j - 1) * half * 0.6;
+        const line = s.add.rectangle(h.x + Math.cos(a) * 14, h.y + Math.sin(a) * 14, R - 14, 2, j === 1 ? 0xff3878 : 0xff80b0).setOrigin(0, 0.5).setRotation(a).setDepth(6.5);
+        s.tweens.add({ targets: line, alpha: 0, duration: 140, onComplete: () => line.destroy() });
+      }
+      for (let j = 0, n = Phaser.Math.Between(5, 6); j < n; j++) {
+        const d = R * Phaser.Math.FloatBetween(0.45, 1), a = dir + Phaser.Math.FloatBetween(-half, half);
+        px(s, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, j % 2 ? 0xff80b0 : 0xffc0d8, Phaser.Math.Between(-14, 14), Phaser.Math.Between(4, 20), 380, 3);
+      }
+      for (const f of area(s, h.x, h.y, range)) if (Math.abs(wrap(Math.atan2(bodyY(f) - h.y, f.x - h.x) - dir)) <= half) hit(s, f, dmg, k.id);
+    } else if (k.id === 'sky_sword') {
+      s.swing(dir); sfx('swing');
+      const len = range * s.stats.area, w = 26 * grow * s.stats.area, c = Math.cos(dir), v = Math.sin(dir);
+      for (const [color, k2] of [[0x58c4ff, 1], [0xffd966, 0.5]]) {
+        const wave = s.add.ellipse(h.x, h.y, 22, w * 2 * k2, color, 0.8).setRotation(dir).setDepth(6.5 + (1 - k2) * 0.1);
+        s.tweens.add({ targets: wave, x: h.x + c * len, y: h.y + v * len, alpha: 0, duration: 200, ease: 'Quad.easeOut', onComplete: () => wave.destroy() });
+      }
+      tail(s, h.x + c * len * 0.6, h.y + v * len * 0.6, dir, [0x58c4ff, 0xffd966]);
+      for (const f of foes(s)) {
+        const dx = f.x - h.x, dy = bodyY(f) - h.y, along = dx * c + dy * v;
+        if (along < 0 || along > len + 12 || Math.abs(dy * c - dx * v) > w + 10) continue;
+        knock(f, c, v, 0.1, 120); hit(s, f, dmg, k.id);
+      }
     } else if (k.id === 'yinyang_sword') {
       s.swing(dir); sfx('swing');
       const R = range * s.stats.area + 12, half = Phaser.Math.DegToRad(k.arc! / 2);
@@ -557,6 +584,12 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
     tathagata(s, x, !manual && target ? footY(target) : y + HERO_FOOT, dmg * (1 + 0.1 * (o.extra ?? 0)), st.area * s.stats.area);
   } else if (id === 'merge_taiji_sword') {
     taiji(s, dmg, st.area * s.stats.area, st.count);
+  } else if (id === 'plum_24_swords') {
+    s.swing(dir);
+    plum24Swords(s, dmg, st.area * s.stats.area, st.count);
+  } else if (id === 'emperor_sword') {
+    s.swing(dir);
+    emperorSword(s, dmg, st.area * s.stats.area, st.count);
   } else if (id === 'merge_36_swords') {
     sword36(s, dmg, st.area * s.stats.area, ([36, 39, 42, 44, 46, 48, 51, 54, 58, 62][o.level - 1] ?? 62) + s.mastery[id].hits * 6 + (o.extra ?? 0) * 2);
   } else if (id === 'flame_aura') {

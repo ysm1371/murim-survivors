@@ -198,6 +198,20 @@ const LIST: [string, number, number][] = [
   ['well_empty', 72, 70],
   ['magnet_pillar_active', 64, 90],
   ['magnet_pillar_empty', 64, 90],
+  ['plum_sword', 32, 32],
+  ['sky_sword', 32, 32],
+  ['array_talisman', 32, 32],
+  ['five_tiger_blade', 32, 32],
+  ['zaha_mind', 32, 32],
+  ['ganggi_mind', 32, 32],
+  ['burst_body', 32, 32],
+  ['open_gates', 32, 32],
+  ['plum_24_swords', 32, 32],
+  ['emperor_sword', 32, 32],
+  ['bagua_array', 32, 32],
+  ['thunder_blade', 32, 32],
+  ['cheonsal_aura', 32, 32],
+  ['eight_gates', 32, 32],
 ];
 // color는 파일 로딩 실패 시의 대체 도형 색
 export const ASSETS: Asset[] = LIST.map(([key, w, h]) => ({ key, path: `custom/${key}.png`, w, h, color: '#8a6d3b' }));

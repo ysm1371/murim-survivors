@@ -399,3 +399,104 @@ export function sword36(s: Battle, dmg: number, scale: number, hits: number) {
     });
   });
 }
+
+/** 우선 타겟: 보스 → 3티어 → 2티어 → 1티어 → 근접 순. maxRange 안에 없으면 전체에서 고름 */
+export function priorityTargets(s: Battle, maxRange: number, count: number) {
+  const d = (f: Sprite) => dist(s.hero.x, s.hero.y, f.x, bodyY(f));
+  const rank = (f: Sprite) => f === s.boss || f.getData('boss') ? 0 : f.getData('eliteTier') ? 4 - f.getData('eliteTier') : 4;
+  const all = live(s), inRange = all.filter(f => d(f) <= maxRange);
+  return (inRange.length ? inRange : all).sort((a, b) => rank(a) - rank(b) || d(a) - d(b)).slice(0, count);
+}
+
+/** 양끝이 가는 검선. (x, y)는 중앙, layers = [폭, 색, 알파] */
+function streak(s: Battle, x: number, y: number, rot: number, len: number, layers: number[][], ms: number) {
+  const g = take(s, 'ult', () => s.add.graphics().setDepth(7.3));
+  if (!g) return;
+  g.setPosition(x, y).setRotation(rot);
+  for (const [w, color, alpha] of layers) g.fillStyle(color, alpha).fillPoints([[-len / 2, 0], [0, -w / 2], [len / 2, 0], [0, w / 2]].map(([a, b]) => new Phaser.Math.Vector2(a, b)), true);
+  g.setScale(0.3, 1);
+  s.tweens.add({ targets: g, scaleX: 1, duration: 50, ease: 'Cubic.easeOut' });
+  s.tweens.add({ targets: g, alpha: 0, delay: 60, duration: ms, onComplete: () => g.destroy() });
+}
+
+/** 발밑 기준 납작한 고리 (규칙 B). hold(ms) 유지 후 사라짐 */
+function fieldRing(s: Battle, x: number, fy: number, r: number, color: number, width: number, hold: number) {
+  const o = s.add.ellipse(x, fy, r * 2, r * 2 * GROUND_SQUASH).setStrokeStyle(width, color, 0.9).setDepth(DEPTH_GROUND_FX + 0.05).setScale(0.2);
+  s.tweens.add({ targets: o, scaleX: 1, scaleY: 1, duration: 220, ease: 'Cubic.easeOut' });
+  s.tweens.add({ targets: o, alpha: 0, delay: hold, duration: 250, onComplete: () => o.destroy() });
+}
+const insideFoot = (s: Battle, x: number, fy: number, r: number) => (s.foes.getChildren() as Sprite[]).filter(f => f.active && dist(x, fy, f.x, footY(f)) <= r + 12);
+const PETALS = [0xff80b0, 0xffc0d8, 0xff3878];
+
+/** 이십사수매화검법: 매화 광역 → 분홍 그림자 4연참 → 일자 베기 + 만개 폭발 */
+export function plum24Swords(s: Battle, dmg: number, scale: number, targetsCount: number) {
+  const x0 = s.hero.x, y0 = s.hero.y + HERO_FOOT, R = 180 * scale;
+  sfx('swish');
+  fieldRing(s, x0, y0, R, 0xffc0d8, 3, 200);
+  const petals = Phaser.Math.Between(28, 36);
+  for (let i = 0; i < petals; i++) {
+    const a = i * Math.PI * 2 / petals, r = R * Phaser.Math.FloatBetween(0.3, 0.95);
+    px(s, x0 + Math.cos(a) * r, y0 + Math.sin(a) * r * GROUND_SQUASH - 12, PETALS[i % 2], -Math.sin(a) * 22, Phaser.Math.Between(-6, 18), 500, 3 + i % 2);
+  }
+  for (const f of insideFoot(s, x0, y0, R)) hit(s, f, dmg * 0.7, 'plum_24_swords');
+
+  const marks = priorityTargets(s, 260 * scale, targetsCount).map(f => ({ f, x: f.x, y: bodyY(f), fy: footY(f) }));
+  const track = (m: (typeof marks)[number]) => { if (m.f.active) { m.x = m.f.x; m.y = bodyY(m.f); m.fy = footY(m.f); } };
+  marks.forEach((m, i) => {
+    const start = 0.14 + (marks.length > 1 ? i * 0.21 / (marks.length - 1) : 0);
+    for (let n = 0; n < 4; n++) s.later(start + n * 0.07, () => {
+      track(m);
+      const side = n % 2 ? 1 : -1, h = s.hero;
+      const o = s.add.sprite(m.x + side * 26, m.y + (n < 2 ? -8 : 8), h.texture.key, h.frame.name).setScale(h.scaleX, h.scaleY)
+        .setFlipX(side > 0).setTint(0xb84878).setTintMode(Phaser.TintModes.FILL).setAlpha(0.75).setDepth(7.2);
+      fade(s, o, 110);
+      streak(s, m.x, m.y, side * Phaser.Math.DegToRad(35), 76 * scale, [[7, 0xff3878, 0.85], [2, 0xffc0d8, 1]], 100);
+      for (let k = 0; k < 2; k++) px(s, m.x, m.y, PETALS[(n + k) % 3], Phaser.Math.Between(-24, 24), Phaser.Math.Between(-20, 16), 260, 3);
+      if (m.f.active) hit(s, m.f, dmg * 0.55, 'plum_24_swords');
+    });
+  });
+
+  s.later(0.64, () => {
+    sfx('crit'); s.cameras.main.shake(120, 0.005);
+    const aim = s.face.angle();
+    const spots = marks.length ? marks : [{ f: undefined, x: s.hero.x + Math.cos(aim) * 110, y: s.hero.y + Math.sin(aim) * 110, fy: s.hero.y + HERO_FOOT + Math.sin(aim) * 110 }];
+    for (const m of spots) {
+      if (m.f?.active) { m.x = m.f.x; m.y = bodyY(m.f); m.fy = footY(m.f); }
+      const B = 72 * scale;
+      streak(s, m.x, m.y, Math.atan2(m.y - s.hero.y, m.x - s.hero.x), 190 * scale, [[12, 0xff5090, 0.9], [4, 0xffd8ec, 1]], 180);
+      fieldRing(s, m.x, m.fy, B, 0xff80b0, 3, 80);
+      scatter(s, m.x, m.y, PETALS, 14, B, 420);
+      for (const f of insideFoot(s, m.x, m.fy, B)) hit(s, f, dmg * 1.45, 'plum_24_swords');
+    }
+  });
+}
+
+/** 제왕검형: 제왕 위압 역장(광역·둔화) → 우선 타겟 ±40° 교차 일검 */
+export function emperorSword(s: Battle, dmg: number, scale: number, slashCount: number) {
+  const x0 = s.hero.x, y0 = s.hero.y + HERO_FOOT, R = 195 * scale;
+  sfx('boss');
+  fieldRing(s, x0, y0, R, 0x58c4ff, 4, 1100);
+  fieldRing(s, x0, y0, R * 0.82, 0xffd966, 2, 1100);
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12, r = R * (i % 2 ? 0.55 : 0.91);
+    px(s, x0 + Math.cos(a) * r, y0 + Math.sin(a) * r * GROUND_SQUASH, 0xffd966, 0, -10, 900, 3)?.setDepth(DEPTH_GROUND_FX + 0.06);
+  }
+  for (const f of insideFoot(s, x0, y0, R)) { if (!f.getData('prop')) f.setData('chill', 2.5); hit(s, f, dmg * 0.65, 'emperor_sword'); }
+
+  for (let i = 0; i < slashCount; i++) s.later(0.22 + i * 0.11, () => {
+    const list = priorityTargets(s, 260 * scale, slashCount);
+    if (!list.length) return;
+    const strong = list.filter(f => f === s.boss || f.getData('boss') || f.getData('elite'));
+    const pool = strong.length ? strong : list;
+    const t = i < list.length ? list[i] : pool[(i - list.length) % pool.length];
+    const x = t.x, y = bodyY(t), rot = Phaser.Math.DegToRad(i % 2 ? -40 : 40), len = 280 * scale, w = 34 * scale;
+    const c = Math.cos(rot), v = Math.sin(rot);
+    streak(s, x, y, rot, len, [[w, 0x48b8ff, 0.8], [w * 0.45, 0xffe680, 0.95], [w * 0.14, 0xffffff, 1]], 180);
+    scatter(s, x, y, [0xffe680, 0x48b8ff, 0xffffff], 6, 30, 240);
+    sfx('swing'); s.stopT = Math.max(s.stopT, 0.03); s.cameras.main.shake(90, 0.004);
+    for (const f of [...s.foes.getChildren()] as Sprite[]) {
+      const dx = f.x - x, dy = bodyY(f) - y;
+      if (f.active && Math.abs(dx * c + dy * v) <= len / 2 + 12 && Math.abs(dy * c - dx * v) <= w / 2 + 12) hit(s, f, dmg * 1.35, 'emperor_sword');
+    }
+  });
+}

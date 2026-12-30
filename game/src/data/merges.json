@@ -218,5 +218,48 @@
   "countName": "분신",
   "unit": "체",
   "scrollCost": 1
+ },
+ {
+  "id": "plum_24_swords",
+  "sect": "화산파",
+  "category": "광역",
+  "name": "이십사수매화검법",
+  "mats": [
+   "plum_sword",
+   "zaha_mind"
+  ],
+  "desc": "매화 광역 → 분홍 그림자 우선 타겟 다단 참격 → 일자 베기·매화 만개",
+  "damage": 18,
+  "cooldown": 4.6,
+  "range": 220,
+  "radius": 180,
+  "count": 3,
+  "per": 1,
+  "max": 8,
+  "countName": "표적",
+  "unit": "체",
+  "scrollCost": 1
+ },
+ {
+  "id": "emperor_sword",
+  "sect": "남궁세가",
+  "category": "궁극기",
+  "name": "제왕검형",
+  "mats": [
+   "sky_sword",
+   "inner_eye"
+  ],
+  "desc": "제왕 위압 역장(둔화·광역) → 우선 타겟 사선 일검 양단",
+  "damage": 58,
+  "cooldown": 6.8,
+  "range": 260,
+  "radius": 195,
+  "count": 3,
+  "per": 1,
+  "max": 8,
+  "countName": "일검",
+  "unit": "회",
+  "scrollCost": 1,
+  "ultimate": true
  }
 ]
