@@ -14,12 +14,14 @@
    18
   ],
   "mergeDown": [
-   16,
-   22
+   16
   ],
   "maxUp": [
    19,
    24
+  ],
+  "luckUp": [
+   22
   ]
  },
  "points": {
@@ -61,28 +63,28 @@
     {
      "id": "dmg",
      "name": "피해",
-     "per": 2,
+     "per": 1.5,
      "unit": "%",
      "max": 30
     },
     {
      "id": "hp",
      "name": "체력",
-     "per": 7,
+     "per": 5,
      "unit": "",
      "max": 25
     },
     {
      "id": "crit",
      "name": "치명",
-     "per": 1,
+     "per": 0.8,
      "unit": "%",
      "max": 10
     },
     {
      "id": "armorPen",
      "name": "방어무시",
-     "per": 0.8,
+     "per": 0.6,
      "unit": "%",
      "max": 10
     }
@@ -94,14 +96,14 @@
     {
      "id": "atkSpeed",
      "name": "공속",
-     "per": 0.75,
+     "per": 0.6,
      "unit": "%",
      "max": 20
     },
     {
      "id": "area",
      "name": "범위",
-     "per": 1.5,
+     "per": 1,
      "unit": "%",
      "max": 25
     }

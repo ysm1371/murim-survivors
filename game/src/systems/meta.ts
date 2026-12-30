@@ -1,4 +1,5 @@
 import { worn } from './costumes';
+import { realmLuck } from './levels';
 import { BIG_REALMS, earnedPoints } from './save';
 import { sfx } from './audio';
 import META from '../data/meta.json';
@@ -40,14 +41,14 @@ export function resetTraits() { load().traits = {}; persist(); }
 
 /** 출격 시점의 영구 특성 → 전투 스탯 */
 export function combatStats() {
-  const { traits: t, karma } = load(), eq = equipBonus();
+  const { realm, traits: t, karma } = load(), eq = equipBonus();
   const v = (id: string) => (t[id] ?? 0) * META.traits.flatMap(x => x.stats).find(x => x.id === id)!.per;
   const c = worn().stats;
   const out = {
     dmg: (1 + (v('dmg') + eq.dmg) / 100) * (1 + karma * 0.08), hp: D.player.hp + v('hp') + eq.hp, crit: D.player.crit + (v('crit') + eq.crit) / 100,
     atkSpeed: 1 + v('atkSpeed') / 100, cdr: 1, area: 1 + v('area') / 100,
     move: 1 + (v('move') + eq.move) / 100, dashCd: 1 - v('dashCd') / 100,
-    magnet: D.player.magnet * (1 + v('magnet') / 100), silver: (1 + v('silver') / 100) * (1 + karma * 0.15), rerolls: D.growth.rerolls + v('reroll'), luck: v('luck') / 100, critDmg: c.critDmg ?? 0, armorPen: v('armorPen') / 100,
+    magnet: D.player.magnet * (1 + v('magnet') / 100), silver: (1 + v('silver') / 100) * (1 + karma * 0.15), rerolls: D.growth.rerolls + v('reroll'), luck: v('luck') / 100 + realmLuck(realm), critDmg: c.critDmg ?? 0, armorPen: v('armorPen') / 100,
   };
   out.dmg *= 1 + (c.dmg ?? 0); out.hp = Math.round(out.hp * (1 + (c.hp ?? 0))); out.move += c.move ?? 0; out.crit += c.crit ?? 0;
   out.dashCd *= 1 - (c.dashCd ?? 0); out.area *= 1 + (c.area ?? 0); out.cdr *= 1 - (c.cdr ?? 0);

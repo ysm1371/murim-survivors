@@ -18,9 +18,9 @@ const GAIN = 7, SURA_GAIN = 9.5, DECAY = 4, THAW = 55, DIM_THAW = 12;
 /** 둔화 시작 한기와 최대치, 동상, 온기, 합산 완화 상한 */
 const SLOW_FROM = 40, SLOW_MAX = 0.25, BITE_TIME = 2.5, BITE_SLOW = 0.4, BITE_TICK = 0.5, BITE_HIT = 0.015, BITE_RESET = 70, WARM_SPEED = 0.1, CUT_CAP = 0.8, RAGE_STORM = 0.5;
 /** 진한 빙판 반경·이속, 절대영도 서리폭풍 예고·지속·한기 증가(%/초) */
-const SLICK_R = 62, SLICK_SPEED = 0.15, DESP_WAIT = 1.2, DESP_TIME = 4.5, DESP_GAIN = 55;
+const SLICK_R = 62, SLICK_SPEED = 0.15, DESP_WAIT = 1.2, DESP_TIME = 3.5, DESP_GAIN = 46;
 /** 발악 동상·직접 냉기 피해(최대 체력 비율) */
-const DESP_HARSH_HIT = 0.045, DESP_DIRECT_HIT = 0.035;
+const DESP_HARSH_HIT = 0.035, DESP_DIRECT_HIT = 0.025;
 
 /** o.y = 바닥선, dim > 0 이면 불씨 상태 */
 export interface Brazier { o: Phaser.GameObjects.Image; dim: number; block: Obstacle }
@@ -165,7 +165,7 @@ export function updateIce(s: Battle, dt: number) {
   else {
     if (dim) ice.chill -= DIM_THAW * dt;
     const power = stormPower(s);
-    if (ice.desp > 0) { if (ice.warm <= 0) ice.chill += (firstBoss ? 68 : DESP_GAIN) * (1 - Math.min(0.5, r.gain / 2)) * dt; }
+    if (ice.desp > 0) { if (ice.warm <= 0) ice.chill += (firstBoss ? 56 : DESP_GAIN) * (1 - Math.min(0.5, r.gain / 2)) * dt; }
     else if (!power) ice.chill -= DECAY * dt;
     else if (ice.warm <= 0) ice.chill += (mode.sura ? SURA_GAIN : GAIN) * power * (1 - r.gain) * dt;
   }
@@ -174,17 +174,17 @@ export function updateIce(s: Battle, dt: number) {
   // 서리폭풍: 화로 곁·온기가 없으면 0.5초마다 직접 냉기 피해
   if (ice.desp > 0 && !lit && ice.warm <= 0 && (ice.despTick -= dt) <= 1e-6) {
     ice.despTick += 0.5;
-    if (!s.god && !s.over) frostDamage(s, s.stats.hp * (firstBoss ? 0.05 : DESP_DIRECT_HIT));
+    if (!s.god && !s.over) frostDamage(s, s.stats.hp * (firstBoss ? 0.036 : DESP_DIRECT_HIT));
   }
 
   if (ice.bite > 0) {
     // 서리폭풍으로 걸린 동상은 경지·합성 피해 면제가 통하지 않음
     if ((ice.biteTick -= dt) <= 1e-6) {
       ice.biteTick += BITE_TICK;
-      const pct = ice.harsh ? (firstBoss ? 0.06 : DESP_HARSH_HIT) : BITE_HIT;
+      const pct = ice.harsh ? (firstBoss ? 0.05 : DESP_HARSH_HIT) : BITE_HIT;
       if ((ice.harsh || !r.noBite) && !s.god && !s.over) frostDamage(s, s.stats.hp * pct);
     }
-    if ((ice.bite -= dt) <= 0) ice.chill = Math.min(ice.chill, BITE_RESET);
+    if ((ice.bite -= dt) <= 0) { ice.chill = Math.min(ice.chill, ice.harsh ? 40 : BITE_RESET); ice.harsh = false; }
   } else if (ice.chill >= 100) {
     ice.bite = BITE_TIME; ice.biteTick = BITE_TICK; ice.harsh = ice.desp > 0; toast('동상! 화로로 피하라', true);
   }

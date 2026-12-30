@@ -13,7 +13,7 @@ import { gearView } from './GearView';
 import { archiveView } from './ArchiveView';
 import { syncQuests } from '../systems/quests';
 import { toast } from '../systems/toast';
-import { activeMaxLevel, mergeLevelOf, realmPlus } from '../systems/levels';
+import { activeMaxLevel, mergeLevelOf, realmLuck, realmPlus } from '../systems/levels';
 import D from '../data/game.json';
 
 export default class Cave extends Menu {
@@ -95,13 +95,13 @@ export default class Cave extends Menu {
     const cw = wide ? 300 : 336;
     // 경지 해방 효과 (특성 포인트 불필요)
     const top = wide ? 84 : 94, U = META.unlock, plus = realmPlus(s.realm);
-    const gates = [...U.plus.map(r => [r, '보유 스킬 레벨 +1']), ...META.ban.realms.map(r => [r, '벤 슬롯 +1']), ...U.mergeDown.map(r => [r, '합성 필요 Lv -1']), ...U.maxUp.map(r => [r, '공격 무공 만렙 +1'])] as [number, string][];
+    const gates = [...U.plus.map(r => [r, '보유 스킬 레벨 +1']), ...META.ban.realms.map(r => [r, '벤 슬롯 +1']), ...U.mergeDown.map(r => [r, '합성 필요 Lv -1']), ...U.maxUp.map(r => [r, '공격 무공 만렙 +1']), ...U.luckUp.map(r => [r, '운 +20%'])] as [number, string][];
     const nextAt = Math.min(...gates.map(g => g[0]).filter(r => r > s.realm));
     const next = Number.isFinite(nextAt) ? `다음 해방: 경지 ${nextAt} (${gates.filter(g => g[0] === nextAt).map(g => g[1]).join(', ')})` : '모든 경지 해방 완료';
     const bw = wide ? 612 : 336;
     this.panel(w / 2, top + 40, bw, 80, 0x171a1f, GOLD);
     this.label(w / 2, top + 12, '경지 해방 효과', 12, '#ffe28a');
-    this.label(w / 2, top + 30, `보유 스킬 레벨 +${plus} (무공 만렙 ${activeMaxLevel(s.realm)} · 심법 만렙 5 · 합성 조건 Lv.${mergeLevelOf(s.realm)})`, 11);
+    this.label(w / 2, top + 30, `보유 스킬 레벨 +${plus} (무공 만렙 ${activeMaxLevel(s.realm)} · 심법 만렙 5 · 합성 조건 Lv.${mergeLevelOf(s.realm)})${realmLuck(s.realm) > 0 ? ` · 운 +${Math.round(realmLuck(s.realm) * 100)}%` : ''}`, 11);
     this.label(w / 2, top + 47, `비급 벤 슬롯: 사용 ${s.banned.length} / 최대 ${banLimit(s.realm)} (경지 해방 +${banLimit(s.realm) - META.ban.max})`, 11);
     this.label(w / 2, top + 64, next, 10, '#8fe3a0');
     let y = top + 86;

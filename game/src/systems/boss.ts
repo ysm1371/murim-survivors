@@ -35,15 +35,15 @@ export interface BossCfg {
   frost?: { wolves: number; guards: number; radius: number; count: number; speed: number; damage: number; chill: number };
 }
 const stageOf = (stage: string) => STAGES.find(x => x.id === stage)!;
-/** 지역별 패턴 속도(tempo)를 반영한 보스 설정. first(첫 보스)는 패턴 범위 +20% (도넛 안전지대 inner는 유지) */
+/** 지역별 패턴 속도(tempo)를 반영한 보스 설정. first(첫 보스)는 패턴 범위 ×1.5, 추적 빙주만 ×1.35 (도넛 안전지대 inner는 유지) */
 export function bossOf(stage: string, first = false): BossCfg {
   const B = (E.bosses as Record<string, BossCfg>)[stage], k = stageOf(stage).boss.tempo;
-  const X = E.bossScale, s = first ? 1.2 : 1;
+  const X = E.bossScale, s = first ? 1.5 : 1;
   const line = <T extends { length: number; width: number }>(p?: T) => p && { ...p, length: p.length * s, width: p.width * s };
   const round = <T extends { radius: number }>(p?: T) => p && { ...p, radius: p.radius * s };
   const dash = line(B.dash);
   return { ...B, telegraph: B.telegraph / k, interval: B.interval / k * X.interval * (mode.sura ? X.suraInterval : 1), ring: B.ring && { ...B.ring, speed: B.ring.speed * k }, dash: dash && { ...dash, time: dash.time / k },
-    leap: round(B.leap), fan: round(B.fan), chase: round(B.chase), cross: line(B.cross), spears: line(B.spears),
+    leap: round(B.leap), fan: round(B.fan), chase: B.chase && { ...B.chase, radius: B.chase.radius * (first ? 1.35 : 1) }, cross: line(B.cross), spears: line(B.spears),
     donut: B.donut && { ...B.donut, outer: B.donut.outer * s } };
 }
 const clamp = (v: number) => Phaser.Math.Clamp(v, 40, D.map - 40);

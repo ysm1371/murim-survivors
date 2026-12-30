@@ -11,7 +11,9 @@ export const realmPlus = (realm: number) => passed(META.unlock.plus, realm);
 /** 공격 무공(기초·합성) 만렙: 기본 + 경지 해방 */
 export const activeMaxLevel = (realm = load().realm) => D.growth.maxLevel + passed(META.unlock.maxUp, realm);
 export const maxOf = (id: string, realm = load().realm) => SKILLS.some(k => k.id === id && !k.act) ? D.growth.passiveMaxLevel : activeMaxLevel(realm);
-export const mergeLevelOf = (realm = 1) => Math.max(3, D.growth.mergeLevel - passed(META.unlock.mergeDown, realm));
+export const mergeLevelOf = (realm = 1) => Math.max(4, D.growth.mergeLevel - passed(META.unlock.mergeDown, realm));
+/** 경지 해방: 출격 시 운 가산 (0.2 = +20%) */
+export const realmLuck = (realm: number) => passed(META.unlock.luckUp, realm) * 0.2;
 /** "Lv.4/9 (기본2+경지2)" */
 export const lvText = (id: string, level: number, plus: number) => `Lv.${level}/${maxOf(id)}${plus ? ` (기본${level - plus}+경지${plus})` : ''}`;
 
@@ -51,7 +53,7 @@ export const mode = { sura: false };
 export const wellHeal = (t: number) => Math.min(0.45, D.well.heal + Math.max(0, t / 60 - (mode.sura ? 7 : 10)) * (mode.sura ? 0.02 : 0.015));
 /** 한 번에 받는 피해 상한(최대 체력 비율): 종결 전 25%(최소 4대), 일반 22분·수라 17분 이후 34%(최소 3대) */
 export const hitCap = (t: number) => t >= (mode.sura ? 1020 : 1320) ? 0.34 : 0.25;
-export const maxLv = () => mode.sura ? 80 : 85;
+export const maxLv = () => mode.sura ? 70 : 75;
 /** 시간·무한 생존에 따른 적 배율. 10분 이후에는 매 분 단계가 오름 */
 export function difficulty(t: number, endless: boolean) {
   const E = W.endless, n = endless ? Math.floor(Math.max(0, t - W.bossAt) / 60) + 1 : 0;
