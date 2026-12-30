@@ -82,7 +82,7 @@ export const dropMobSilver = (s: Battle, x: number, y: number) => drop(s, 'silve
 function take(s: Battle, p: Pickup) {
   sfx('pickup');
   if (p.kind === 'xp') s.xp += p.v * (1 + s.passive('lotus_array') * 1.25);
-  else if (p.kind === 'scroll') { s.scrolls++; sfx('revive'); toast(`절기 비급 획득! (${s.scrolls}/${SCROLL_MAX})`, true); }
+  else if (p.kind === 'scroll') { s.scrolls++; sfx('revive'); toast(`절기 비급 획득! (보유 ${s.scrolls} · 누적 ${s.scrolls + s.scrollsUsed}/${SCROLL_MAX})`, true); }
   else if (p.kind === 'silver') s.silver += p.v;
   else if (p.kind === 'stone') s.stones += p.v;
   else if (p.kind === 'orb') { s.buff = STAGES.find(x => x.id === s.stage)!.orb!.seconds; bloodFlash(s); }

@@ -57,6 +57,8 @@ export default class Battle extends Phaser.Scene {
   owned: Owned[] = []; completedEvolutions = new Set<string>(); damage: Record<string, number> = {};
   shots: Shot[] = []; bullets: Bullet[] = []; marks: Mark[] = []; blades: Sprite[] = []; aura?: Phaser.GameObjects.Sprite; floor!: Phaser.GameObjects.Graphics; wells: Well[] = []; pillars: Pillar[] = []; jumpCd = 0; ghost = 0; field!: Field; outline: Phaser.GameObjects.Sprite[] = []; aura2?: Phaser.GameObjects.Image; tier = 0;
   scrolls = 0; scrollsUsed = 0; scrollMiss = 0; scrollAt = 0;
+  /** 이번 판에만 유효한 비급 밴. save에 저장하지 않음 */
+  runBanned = new Set<string>(); runBanCount = 0;
   pickups: Pickup[] = []; boxTimer = 0; silver = 0; stones = 0; stage = 'bamboo';
   stats!: ReturnType<typeof combatStats>; mastery!: Record<string, Mastery>;
   killsBy: Record<string, number> = {}; bossBy: Record<string, number> = {}; passiveSec: Record<string, number> = {};
@@ -96,9 +98,10 @@ export default class Battle extends Phaser.Scene {
       el.style.cssText = 'position:fixed;inset:0;z-index:4;pointer-events:none;box-shadow:inset 0 0 60px #7a001044';
       this.events.once('shutdown', () => el.remove());
     }
+    this.events.once('shutdown', () => { this.runBanned.clear(); this.runBanCount = 0; });
     this.controls.manual = this.controls.aiming = false; this.controls.move.set(0, 0); this.controls.aim.set(1, 0); this.face.set(1, 0);
     const stats = combatStats(), stage = STAGES.find(x => x.id === data.stage) ?? STAGES[0];
-    Object.assign(this, { stats, mastery: masteryBonus(), stage: stage.id, scrolls: 0, scrollsUsed: 0, scrollMiss: 0, scrollAt: 0, pickups: [], boxTimer: DROPS.box.interval, silver: 0, stones: 0,
+    Object.assign(this, { stats, mastery: masteryBonus(), stage: stage.id, scrolls: 0, scrollsUsed: 0, scrollMiss: 0, scrollAt: 0, runBanned: new Set<string>(), runBanCount: 0, pickups: [], boxTimer: DROPS.box.interval, silver: 0, stones: 0,
       tally: { crit: 0, brk: 0, boss: 0, move: 0, well: 0, siphon: 0, raid: 0, eboss: 0 }, killsBy: {}, bossBy: {}, passiveSec: {}, frostAdd: 0, frostAt: 0, hp: stats.hp, time_: 0, kills: 0, spawnAcc: 0, level: 1, xp: 0, pending: 0, rerolls: stats.rerolls, speed: 1,
       honwonUsed: false, siphonN: 0, siphonAt: 0, baseArea: stats.area, invuln: 0, air: 0, jumpCd: 0, ghost: 0, outline: [], dashT: 0, dashCd: 0, fxCount: 0, textCount: 0, over: '', paused: false, boss: undefined, aura: undefined,
       relic: relicSet(), gauntletN: 0, hyunmuAt: 0, boltAt: 0, bloodAt: 0, dragonAt: 0, windAt: 0, windUntil: 0, windCrit: false,

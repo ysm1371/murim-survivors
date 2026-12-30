@@ -1,5 +1,4 @@
 import { maxLv } from './levels';
-import { SCROLL_MAX } from './scroll';
 import { mode } from './levels';
 import { load } from './save';
 import { isAnyModalOpen } from './modal';
@@ -117,8 +116,8 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     const sa = safeArea(ui.scale), us = settings.uiScale, gear = document.getElementById('gear')?.getBoundingClientRect();
     const limit = gear?.width ? Math.min(w - 4, (gear.left * view.w / window.innerWidth - sa.l) / us - 4) : w - 4;
     const room = () => limit - top.x - (pill.visible ? 28 : 8) - 21 - scText.width;
-    scText.setText(`비급 ${s.scrolls}/${SCROLL_MAX}`);
-    if (room() < top.width * 0.85) scText.setText(`${s.scrolls}/${SCROLL_MAX}`);
+    scText.setText(`비급 ${s.scrolls}`);
+    if (room() < top.width * 0.85) scText.setText(`${s.scrolls}`);
     top.setScale(Math.min(1, room() / top.width));
     const y = 19;
     pill.setPosition(top.x + top.displayWidth + 14, y);

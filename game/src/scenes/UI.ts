@@ -14,18 +14,20 @@ import { lvText, hitPower, hitsOf, totalPower, venomRate } from '../systems/leve
 
 /** 선택창이 열린 직후 카드·다시 뽑기 입력을 잠그는 시간(ms) */
 const LOCK = 450;
-import { applyChoice, describe, mergeNumbers, rollChoices, nameOf, type Choice } from '../systems/growth';
+import { applyChoice, describe, mergeNumbers, rollChoices, rollReplacement, nameOf, type Choice } from '../systems/growth';
 import { isAnyModalOpen } from '../systems/modal';
+import { toast } from '../systems/toast';
 
 /** HUD·카드. 전투 카메라 줌과 무관하게 항상 최상단 */
 export default class UI extends Phaser.Scene {
   s!: Battle; modal?: Phaser.GameObjects.Container; choices?: Choice[]; refresh!: () => void; release!: () => void;
+  banMode = false;
   unlockAt = 0; private lock?: { picks: Phaser.GameObjects.Container; bar: Phaser.GameObjects.Rectangle };
   constructor() { super('ui'); }
 
   create() {
     this.s = this.scene.get('battle') as Battle;
-    this.modal = undefined; this.choices = undefined;
+    this.modal = undefined; this.choices = undefined; this.banMode = false;
     // UI 카메라: 캔버스 배율 × 사용자 UI 크기
     const fit = () => {
       const a = safeArea(this.scale), k = settings.uiScale;
@@ -55,7 +57,29 @@ export default class UI extends Phaser.Scene {
     else if (this.s.pending > 0 && !this.s.choosing) { this.release(); this.choices = rollChoices(this.s); this.render(); }
   }
 
-  close() { this.modal?.destroy(); this.modal = undefined; this.lock = undefined; }
+  close() { this.clear(); this.banMode = false; }
+
+  /** 창만 지움. 다시 그릴 때는 밴 모드를 유지해야 하므로 close()와 분리 */
+  private clear() { this.modal?.destroy(); this.modal = undefined; this.lock = undefined; }
+
+  /** 현재 모달 위에 확인창. 뒤쪽 입력은 가림막이 막음 */
+  private confirm(message: string, yes: string, onYes: () => void) {
+    const k = this.modal!.scaleX, w = view.w / settings.uiScale / k, h = view.h / settings.uiScale / k;
+    const box = this.add.container(0, 0);
+    const text = (x: number, y: number, t: string, px: number, color = '#ffffff') =>
+      this.add.text(x, y, t, { fontFamily: FONT, resolution: view.res, fontSize: `${px}px`, color, align: 'center', wordWrap: { width: 260, useAdvancedWrap: true } }).setOrigin(0.5);
+    const button = (x: number, label: string, fn: () => void) => {
+      const b = this.add.nineslice(x, h / 2 + 34, 'ui_button', 0, 220, 80, 20, 20, 20, 20).setScale(0.5);
+      this.tap(b, fn);
+      box.add([b, text(x, h / 2 + 34, label, 14)]);
+    };
+    box.add([this.add.rectangle(w / 2, h / 2, w * 3, h * 3, 0x000000, 0.75).setInteractive(),
+      this.add.rectangle(w / 2, h / 2, 290, 140, 0x171a1f).setStrokeStyle(2, 0xc9a45c),
+      text(w / 2, h / 2 - 28, message, 14, '#ffe28a')]);
+    button(w / 2 - 62, yes, () => { box.destroy(); onYes(); });
+    button(w / 2 + 62, '취소', () => box.destroy());
+    this.modal!.add(box);
+  }
 
   /** 잠금이 풀린 뒤 새로 누르고 같은 대상 위에서 뗄 때만 실행 */
   private tap(o: Phaser.GameObjects.NineSlice, fn: () => void) {
@@ -71,11 +95,17 @@ export default class UI extends Phaser.Scene {
   showSkills() {
     if (this.modal || this.s.over || this.s.paused) return;
     this.release(); this.s.setPaused(true);
+    this.drawSkills();
+  }
+
+  private drawSkills() {
     const k = settings.uiScale, w = view.w / k, h = view.h / k;
     const c = this.modal = this.add.container(0, 0).setDepth(1000);
     const bg = this.add.rectangle(w / 2, h / 2, w * 2, h * 2, 0x07080a, 0.94).setInteractive().once('pointerdown', () => { this.close(); this.s.setPaused(false); });
     c.add(bg);
-    const line = (y: number, t: string, color: string) => c.add(this.add.text(w / 2, y, t, { fontFamily: FONT, resolution: view.res, fontSize: '12px', color, align: 'center', wordWrap: { width: w - 24 } }).setOrigin(0.5, 0));
+    // 목록이 화면보다 길면 내용만 줄여 해제 버튼이 잘리지 않게 함
+    const body = this.add.container(0, 0); c.add(body);
+    const line = (y: number, t: string, color: string) => body.add(this.add.text(w / 2, y, t, { fontFamily: FONT, resolution: view.res, fontSize: '12px', color, align: 'center', wordWrap: { width: w - 24 } }).setOrigin(0.5, 0));
     line(16, '보유 무공 (화면을 누르면 계속)', '#ffe28a');
     let y = 44;
     const isP = (id: string) => SKILLS.some(x => x.id === id && !x.act);
@@ -95,12 +125,30 @@ export default class UI extends Phaser.Scene {
         if (m.id === 'venom_rain') desc += `\n중독 초당 ${Math.round(venomRate(o.level) * 100)}% · 4초`;
       }
       line(y, `${head}\n${desc}`, color);
-      y += (c.list[c.list.length - 1] as Phaser.GameObjects.Text).height + 10;
+      y += (body.list[body.list.length - 1] as Phaser.GameObjects.Text).height + 10;
     }
+    if (this.s.runBanned.size) {
+      line(y, '[이번 판 비급 금지 — 눌러서 비급 1개로 해제]', '#ff8080'); y += 22;
+      [...this.s.runBanned].forEach((id, i, all) => {
+        const x = w / 2 + (i % 2 ? 78 : i === all.length - 1 ? 0 : -78), by = y + Math.floor(i / 2) * 38 + 16;
+        const b = this.add.nineslice(x, by, 'ui_button', 0, 296, 64, 20, 20, 20, 20).setScale(0.5);
+        this.tap(b, () => {
+          if (this.s.scrolls < 1) { toast('비급이 부족합니다'); return; }
+          this.confirm(`「${nameOf(id)}」 금지를 비급 1개로 해제할까요?`, '해제', () => {
+            this.s.scrolls -= 1; this.s.scrollsUsed += 1; this.s.runBanned.delete(id);
+            this.clear(); this.drawSkills();
+          });
+        });
+        body.add([b, this.add.text(x, by, `✕ ${nameOf(id)}`, { fontFamily: FONT, resolution: view.res, fontSize: '12px', color: '#fff' }).setOrigin(0.5)]);
+      });
+      y += Math.ceil(this.s.runBanned.size / 2) * 38;
+    }
+    const f = Math.min(1, (h - 8) / y);
+    body.setScale(f).setX(w / 2 * (1 - f));
   }
 
   render() {
-    this.close();
+    this.clear();
     const s = this.s, a = safeArea(this.scale), ui = settings.uiScale;
     // 카드는 설계 크기 그대로 (UI 크기 설정과 무관). 좌표는 안전 영역 기준
     const wide = a.w > a.h;
@@ -116,7 +164,10 @@ export default class UI extends Phaser.Scene {
     rect(c, w / 2, h / 2, view.w * 2, view.h * 2, 0x07080a, 0.92).setInteractive();
 
     const n = this.choices!.length, gap = 8;
-    const titleH = wide ? 42 : 40, rerollH = s.rerolls > 0 ? 48 : 0;
+    const titleH = wide ? 42 : 40, cost = s.runBanCount + 1;
+    const canBan = s.scrolls >= cost && this.choices!.some(x => x.kind === 'skill');
+    if (!canBan) this.banMode = false;
+    const rerollH = s.rerolls > 0 || canBan ? 48 : 0;
     const cw = wide ? Math.min(200, Math.floor((w - 16 - gap * (n - 1)) / n)) : Math.min(320, w - 20);
     const maxH = wide ? h - titleH - rerollH - 16 : Math.floor((h - titleH - rerollH - 24 - gap * (n - 1)) / n);
     // 1) 카드 내용을 먼저 만들어 높이를 재고, 넘치면 글자를 줄여 다시 만듦
@@ -128,7 +179,7 @@ export default class UI extends Phaser.Scene {
     const ch = Math.min(maxH, Math.max(wide ? 200 : 104, ...bodies.map(b => b.height + 20)));
     const total = titleH + (wide ? ch : n * ch + (n - 1) * gap) + rerollH;
     const top = Math.max(4, (h - total) / 2);
-    const title = this.add.text(w / 2, top + titleH / 2 - 4, `레벨 ${s.level} · 무공 선택`, { fontFamily: FONT, resolution: view.res, fontSize: '19px', color: '#ffe28a' }).setOrigin(0.5);
+    const title = this.add.text(w / 2, top + titleH / 2 - 4, this.banMode ? `금지할 무공 선택 (비급 ${cost} 소모)` : `레벨 ${s.level} · 무공 선택`, { fontFamily: FONT, resolution: view.res, fontSize: '19px', color: this.banMode ? '#ff8080' : '#ffe28a' }).setOrigin(0.5);
     c.add(title);
     const bar = rect(c, w / 2, top + titleH - 5, 120, 3, 0xc9a45c);
 
@@ -137,8 +188,22 @@ export default class UI extends Phaser.Scene {
       const y = top + titleH + (wide ? ch / 2 : i * (ch + gap) + ch / 2);
       const merge = choice.kind === 'merge';
       const card = skin(x, y, cw, ch).setTint(merge || choice.kind === 'up' ? 0xffd9a0 : 0xffffff);
-      rect(picks, x, y, cw - 8, ch - 8, 0, 0).setStrokeStyle(merge ? 3 : 2, Phaser.Display.Color.HexStringToColor(choice.color).color);
+      const bannable = this.banMode && choice.kind === 'skill';
+      const edge = rect(picks, x, y, cw - 8, ch - 8, 0, 0).setStrokeStyle(merge || bannable ? 3 : 2, bannable ? 0xff4455 : Phaser.Display.Color.HexStringToColor(choice.color).color);
+      // 밴에 비급을 써서 합성 비용이 모자라게 된 카드는 선택 불가
+      const short = merge && (MERGES.find(m => m.id === choice.id)!.scrollCost ?? 0) > s.scrolls;
       this.tap(card, () => {
+        if (this.banMode) {
+          if (choice.kind !== 'skill') return;
+          this.confirm(`「${nameOf(choice.id)}」을(를) 비급 ${cost}개로 이번 판 금지할까요?`, '금지', () => {
+            s.scrolls -= cost; s.scrollsUsed += cost; s.runBanned.add(choice.id); s.runBanCount++;
+            this.banMode = false;
+            this.choices![i] = rollReplacement(s, new Set(this.choices!.map(x => x.id)));
+            this.render();
+          });
+          return;
+        }
+        if (short) { toast('비급이 부족합니다'); return; }
         applyChoice(s, choice);
         s.pending--; this.close(); this.choices = undefined;
         if (s.pending <= 0) s.setPaused(false);
@@ -146,11 +211,18 @@ export default class UI extends Phaser.Scene {
       const { box, height } = bodies[i];
       picks.add(box.setPosition(x - cw / 2, y - height / 2).setName('body'));
       card.setName('card');
+      if (this.banMode ? !bannable : short) for (const o of [card, edge, box]) o.setAlpha(0.35);
     });
     if (rerollH) {
       const y = top + total - 22;
-      this.tap(skin(w / 2, y, 160, 40), () => { s.rerolls--; this.choices = rollChoices(s); this.render(); });
-      picks.add(this.add.text(w / 2, y, `다시 뽑기 (${s.rerolls})`, { fontFamily: FONT, resolution: view.res, fontSize: '14px', color: '#fff' }).setOrigin(0.5));
+      const button = (x: number, label: string, on: boolean, fn: () => void, tint = 0xffffff) => {
+        const b = skin(x, y, 150, 40).setTint(tint);
+        const t = this.add.text(x, y, label, { fontFamily: FONT, resolution: view.res, fontSize: '14px', color: '#fff' }).setOrigin(0.5);
+        picks.add(t);
+        if (on) this.tap(b, fn); else { b.setAlpha(0.4); t.setAlpha(0.4); }
+      };
+      button(w / 2 - 79, `다시 뽑기 (${s.rerolls})`, s.rerolls > 0, () => { s.rerolls--; this.banMode = false; this.choices = rollChoices(s); this.render(); });
+      button(w / 2 + 79, `비급 밴 (${cost}개)`, canBan, () => { this.banMode = !this.banMode; this.render(); }, this.banMode ? 0xff8080 : 0xffffff);
     }
     c.add(picks.setAlpha(0.45));
     this.unlockAt = performance.now() + LOCK;

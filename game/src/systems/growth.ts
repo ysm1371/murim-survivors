@@ -24,28 +24,45 @@ function rollRarity(luck: number) {
   return { i, rank: `${G.rarity[i][0]}`, mult: +G.rarity[i][2], color: `${G.rarity[i][3]}` };
 }
 
+const HEAL: Choice = { kind: 'heal', id: '', rank: '', mult: 0, color: '#9aa0a6' };
+
+/** 기초 무공·합성 강화 후보. 서가 영구 밴(banned)과 이번 판 밴(runBanned) 모두 제외 */
+function basePool(s: Battle) {
+  const isP = (id: string) => SKILLS.some(k => k.id === id && !k.act);
+  const nP = s.owned.filter(o => isP(o.id)).length;
+  const full = (id: string) => isP(id) ? nP >= G.passiveSlots : s.owned.length - nP >= G.slots;
+  const pool: { id: string; w: number; up?: boolean }[] = SKILLS.filter(k => { const o = s.owned.find(o => o.id === k.id); return !s.banned.has(k.id) && !s.runBanned.has(k.id) && (o ? o.level < maxOf(k.id) : !full(k.id)); })
+    .map(k => ({ id: k.id, w: MERGES.some(m => m.mats.includes(k.id) && m.mats.some(id => id !== k.id && s.owned.some(o => o.id === id))) ? G.partnerWeight : 1 }));
+  // 완성한 합성 무공도 최대 레벨까지 강화 선택지에 등장
+  for (const o of s.owned) if (o.level < maxOf(o.id) && MERGES.some(m => m.id === o.id)) pool.push({ id: o.id, w: 1, up: true });
+  return pool;
+}
+
+/** 후보 하나를 뽑아(풀에서 제거) 카드로 만듦 */
+function drawCard(s: Battle, pool: ReturnType<typeof basePool>): Choice {
+  let r = Math.random() * pool.reduce((a, p) => a + p.w, 0);
+  const k = pool.splice(pool.findIndex(p => (r -= p.w) < 0), 1)[0];
+  const { i, rank, mult, color } = rollRarity(s.stats.luck);
+  // 영웅(2) 50%, 전설(3) 확정으로 투사체·영검·추가타 +1
+  if (k.up) return { kind: 'up', id: k.id, rank: `${rank} 합성 강화`, mult, color, extra: i >= 3 || (i === 2 && Math.random() < 0.5) ? 1 : 0 };
+  return { kind: 'skill', id: k.id, rank, mult, color };
+}
+
+/** 밴한 카드 자리를 채울 새 카드 1장. 남은 후보가 없으면 회복 */
+export function rollReplacement(s: Battle, excludeIds: Set<string>): Choice {
+  const pool = basePool(s).filter(p => !excludeIds.has(p.id));
+  return pool.length ? drawCard(s, pool) : { ...HEAL };
+}
+
 export function rollChoices(s: Battle): Choice[] {
   // 궁극기는 한 판에 1종만
   const hasUlt = MERGES.some(m => m.ultimate && (s.completedEvolutions.has(m.id) || s.owned.some(o => o.id === m.id)));
   // 합성 조건을 채우면 합성 카드 확정 등장
   const out: Choice[] = MERGES.filter(m => m.mats.every(id => s.owned.some(o => o.id === id && o.level >= s.mergeLv) && !s.completedEvolutions.has(m.id)) && s.scrolls >= (m.scrollCost ?? 0) && !(m.ultimate && hasUlt))
     .slice(0, 3).map(m => ({ kind: 'merge', id: m.id, rank: '합성', mult: 1, color: '#ff9f43' }));
-  const isP = (id: string) => SKILLS.some(k => k.id === id && !k.act);
-  const nP = s.owned.filter(o => isP(o.id)).length;
-  const full = (id: string) => isP(id) ? nP >= G.passiveSlots : s.owned.length - nP >= G.slots;
-  const pool: { id: string; w: number; up?: boolean }[] = SKILLS.filter(k => { const o = s.owned.find(o => o.id === k.id); return !s.banned.has(k.id) && (o ? o.level < maxOf(k.id) : !full(k.id)); })
-    .map(k => ({ id: k.id, w: MERGES.some(m => m.mats.includes(k.id) && m.mats.some(id => id !== k.id && s.owned.some(o => o.id === id))) ? G.partnerWeight : 1 }));
-  // 완성한 합성 무공도 최대 레벨까지 강화 선택지에 등장
-  for (const o of s.owned) if (o.level < maxOf(o.id) && MERGES.some(m => m.id === o.id)) pool.push({ id: o.id, w: 1, up: true });
-  while (out.length < 3 && pool.length) {
-    let r = Math.random() * pool.reduce((a, p) => a + p.w, 0);
-    const k = pool.splice(pool.findIndex(p => (r -= p.w) < 0), 1)[0];
-    const { i, rank, mult, color } = rollRarity(s.stats.luck);
-    // 영웅(2) 50%, 전설(3) 확정으로 투사체·영검·추가타 +1
-    if (k.up) out.push({ kind: 'up', id: k.id, rank: `${rank} 합성 강화`, mult, color, extra: i >= 3 || (i === 2 && Math.random() < 0.5) ? 1 : 0 });
-    else out.push({ kind: 'skill', id: k.id, rank, mult, color });
-  }
-  if (!out.length) out.push({ kind: 'heal', id: '', rank: '', mult: 0, color: '#9aa0a6' });
+  const pool = basePool(s);
+  while (out.length < 3 && pool.length) out.push(drawCard(s, pool));
+  if (!out.length) out.push({ ...HEAL });
   return out;
 }
 
