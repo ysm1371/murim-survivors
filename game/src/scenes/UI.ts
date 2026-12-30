@@ -63,8 +63,8 @@ export default class UI extends Phaser.Scene {
   private clear() { this.modal?.destroy(); this.modal = undefined; this.lock = undefined; }
 
   /** 현재 모달 위에 확인창. 뒤쪽 입력은 가림막이 막음 */
-  private confirm(message: string, yes: string, onYes: () => void) {
-    const k = this.modal!.scaleX, w = view.w / settings.uiScale / k, h = view.h / settings.uiScale / k;
+  private confirm(message: string, yes: string, onYes: () => void, cw?: number, ch?: number) {
+    const k = this.modal!.scaleX, w = cw ?? view.w / settings.uiScale / k, h = ch ?? view.h / settings.uiScale / k;
     const box = this.add.container(0, 0);
     const text = (x: number, y: number, t: string, px: number, color = '#ffffff') =>
       this.add.text(x, y, t, { fontFamily: FONT, resolution: view.res, fontSize: `${px}px`, color, align: 'center', wordWrap: { width: 260, useAdvancedWrap: true } }).setOrigin(0.5);
@@ -137,7 +137,7 @@ export default class UI extends Phaser.Scene {
           this.confirm(`「${nameOf(id)}」 금지를 비급 1개로 해제할까요?`, '해제', () => {
             this.s.scrolls -= 1; this.s.scrollsUsed += 1; this.s.runBanned.delete(id);
             this.clear(); this.drawSkills();
-          });
+          }, w, h);
         });
         body.add([b, this.add.text(x, by, `✕ ${nameOf(id)}`, { fontFamily: FONT, resolution: view.res, fontSize: '12px', color: '#fff' }).setOrigin(0.5)]);
       });
@@ -167,7 +167,8 @@ export default class UI extends Phaser.Scene {
     const titleH = wide ? 42 : 40, cost = s.runBanCount + 1;
     const canBan = s.scrolls >= cost && this.choices!.some(x => x.kind === 'skill');
     if (!canBan) this.banMode = false;
-    const rerollH = s.rerolls > 0 || canBan ? 48 : 0;
+    const hasBans = s.runBanned.size > 0;
+    const rerollH = s.rerolls > 0 || canBan || hasBans ? 48 : 0;
     const cw = wide ? Math.min(200, Math.floor((w - 16 - gap * (n - 1)) / n)) : Math.min(320, w - 20);
     const maxH = wide ? h - titleH - rerollH - 16 : Math.floor((h - titleH - rerollH - 24 - gap * (n - 1)) / n);
     // 1) 카드 내용을 먼저 만들어 높이를 재고, 넘치면 글자를 줄여 다시 만듦
@@ -179,7 +180,8 @@ export default class UI extends Phaser.Scene {
     const ch = Math.min(maxH, Math.max(wide ? 200 : 104, ...bodies.map(b => b.height + 20)));
     const total = titleH + (wide ? ch : n * ch + (n - 1) * gap) + rerollH;
     const top = Math.max(4, (h - total) / 2);
-    const title = this.add.text(w / 2, top + titleH / 2 - 4, this.banMode ? `금지할 무공 선택 (비급 ${cost} 소모)` : `레벨 ${s.level} · 무공 선택`, { fontFamily: FONT, resolution: view.res, fontSize: '19px', color: this.banMode ? '#ff8080' : '#ffe28a' }).setOrigin(0.5);
+    const title = this.add.text(w / 2, top + titleH / 2 - 4, this.banMode ? `금지할 무공 선택 (비급 ${cost} 소모 · 보유 ${s.scrolls})` : `레벨 ${s.level} · 무공 선택  (비급 ${s.scrolls})`, { fontFamily: FONT, resolution: view.res, fontSize: '19px', color: this.banMode ? '#ff8080' : '#ffe28a' }).setOrigin(0.5);
+    title.setScale(Math.min(1, (w - 12) / title.width));
     c.add(title);
     const bar = rect(c, w / 2, top + titleH - 5, 120, 3, 0xc9a45c);
 
@@ -200,7 +202,7 @@ export default class UI extends Phaser.Scene {
             this.banMode = false;
             this.choices![i] = rollReplacement(s, new Set(this.choices!.map(x => x.id)));
             this.render();
-          });
+          }, w, h);
           return;
         }
         if (short) { toast('비급이 부족합니다'); return; }
@@ -216,17 +218,50 @@ export default class UI extends Phaser.Scene {
     if (rerollH) {
       const y = top + total - 22;
       const button = (x: number, label: string, on: boolean, fn: () => void, tint = 0xffffff) => {
-        const b = skin(x, y, 150, 40).setTint(tint);
-        const t = this.add.text(x, y, label, { fontFamily: FONT, resolution: view.res, fontSize: '14px', color: '#fff' }).setOrigin(0.5);
+        const b = skin(x, y, hasBans ? 98 : 150, 40).setTint(tint);
+        const t = this.add.text(x, y, label, { fontFamily: FONT, resolution: view.res, fontSize: hasBans ? '12px' : '14px', color: '#fff' }).setOrigin(0.5);
         picks.add(t);
         if (on) this.tap(b, fn); else { b.setAlpha(0.4); t.setAlpha(0.4); }
       };
-      button(w / 2 - 79, `다시 뽑기 (${s.rerolls})`, s.rerolls > 0, () => { s.rerolls--; this.banMode = false; this.choices = rollChoices(s); this.render(); });
-      button(w / 2 + 79, `비급 밴 (${cost}개)`, canBan, () => { this.banMode = !this.banMode; this.render(); }, this.banMode ? 0xff8080 : 0xffffff);
+      button(w / 2 - (hasBans ? 104 : 79), `다시 뽑기 (${s.rerolls})`, s.rerolls > 0, () => { s.rerolls--; this.banMode = false; this.choices = rollChoices(s); this.render(); });
+      button(w / 2 + (hasBans ? 0 : 79), `비급 밴 (${cost}개)`, canBan, () => { this.banMode = !this.banMode; this.render(); }, this.banMode ? 0xff8080 : 0xffffff);
+      if (hasBans) button(w / 2 + 104, `금지 목록 (${s.runBanned.size})`, true, () => this.showRunBans(w, h));
     }
     c.add(picks.setAlpha(0.45));
     this.unlockAt = performance.now() + LOCK;
     this.lock = { picks, bar };
+  }
+
+  /** 레벨업 창 위: 이번 판 비급 금지 목록과 해제 (서가 영구 밴은 제외) */
+  private showRunBans(w: number, h: number) {
+    const s = this.s, ids = [...s.runBanned];
+    const box = this.add.container(0, 0), panel = this.add.container(w / 2, h / 2);
+    const pw = Math.min(310, w - 16), ph = 100 + ids.length * 40;
+    const text = (x: number, y: number, t: string, px: number, color = '#ffffff') =>
+      this.add.text(x, y, t, { fontFamily: FONT, resolution: view.res, fontSize: `${px}px`, color }).setOrigin(0.5);
+    const button = (x: number, y: number, bw: number, label: string, fn: () => void) => {
+      const b = this.add.nineslice(x, y, 'ui_button', 0, bw * 2, 64, 20, 20, 20, 20).setScale(0.5);
+      this.tap(b, fn);
+      panel.add([b, text(x, y, label, 12)]);
+    };
+    panel.add([this.add.rectangle(0, 0, pw, ph, 0x171a1f).setStrokeStyle(2, 0xc9a45c),
+      text(0, -ph / 2 + 22, `이번 판 비급 금지 목록 (보유 비급 ${s.scrolls})`, 13, '#ffe28a')]);
+    ids.forEach((id, i) => {
+      const y = -ph / 2 + 60 + i * 40;
+      panel.add([this.add.image(-pw / 2 + 24, y, id).setDisplaySize(22, 22),
+        text(-pw / 2 + 42, y, nameOf(id), 12).setOrigin(0, 0.5)]);
+      button(pw / 2 - 54, y, 90, '해제 (1개)', () => {
+        if (s.scrolls < 1) { toast('비급이 부족합니다'); return; }
+        this.confirm(`「${nameOf(id)}」 금지를 비급 1개로 해제할까요?`, '해제', () => {
+          s.scrolls -= 1; s.scrollsUsed += 1; s.runBanned.delete(id); this.render();
+        }, w, h);
+      });
+    });
+    button(0, ph / 2 - 26, 120, '닫기', () => box.destroy());
+    // 목록이 길면 패널만 줄여 닫기 버튼이 잘리지 않게 함
+    panel.setScale(Math.min(1, (h - 16) / ph));
+    box.add([this.add.rectangle(w / 2, h / 2, w * 3, h * 3, 0x000000, 0.75).setInteractive(), panel]);
+    this.modal!.add(box);
   }
 
   /** 카드 안쪽 글·아이콘. 왼쪽 위가 (0,0)이고 위에서 아래로 쌓아 서로 겹치지 않음 */

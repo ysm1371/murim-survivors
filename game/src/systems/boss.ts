@@ -54,7 +54,8 @@ function clearArena(s: Battle) {
     const fy = footY(f);
     s.kills++;
     drop(s, 'xp', f.x, fy);
-    if (f.getData('elite')) drop(s, 'xp', f.x + 6, fy, W.elite.xp * (f.getData('eliteTier') === 2 ? 3 : 1));
+    const t = f.getData('eliteTier');
+    if (f.getData('elite')) drop(s, 'xp', f.x + 6, fy, W.elite.xp * (t === 3 ? 6 : t === 2 ? 3 : 1));
     deathFx(s, f);
     f.destroy();
   }
@@ -294,6 +295,7 @@ function volley(s: Battle, b: Sprite, count: number, speed: number, damage: numb
   for (const u of s.bullets.slice(from)) {
     u.o.setScale(1.25);
     u.trail = blood ? 0xd81830 : 0x52e0b8;
+    if (b.getData('tier') === 0) { u.pierce = 0.35; u.cap = 0.33; }
     if (!blood) continue;
     const glow = s.add.ellipse(u.o.x, u.o.y, 22, 22, 0xff2038, 0.45).setDepth(5.9).setBlendMode('ADD');
     u.glow = glow; u.o.once('destroy', () => glow.destroy());
@@ -384,20 +386,20 @@ function bloodCross(s: Battle, x: number, y: number, length: number, width: numb
   s.cameras.main.shake(220, 0.007);
 }
 
-/** 혈해 대폭발: 1.2초 축기 → 반경 200px 타원 폭발 + 혈탄 18발 */
-const SEA = { radius: 200, wait: 1.2, mult: 1.45, bullets: 18 };
+/** 혈해 대폭발: 1.45초 축기 → 반경 270px(첫 보스 378px) 타원 폭발 + 혈탄 24발 */
+const SEA = { radius: 270, wait: 1.45, mult: 1.85, bullets: 24 };
 function bloodDesperation(s: Battle, b: Sprite, B: BossCfg) {
   const d = b.data.values, x = b.x, y = footY(b);
   // 진행 중인 패턴(예고·돌진)은 끊음
   d.desperation = true; d.seq = 1; d.move = null; d.casting = true; d.damage = B.damage * d.atk; d.hold = { x: b.x, y: b.y };
   s.marks = s.marks.filter(m => !m.own);
   pose(b, 7);
-  const seaR = d.tier === 0 ? SEA.radius * 1.2 : SEA.radius;
+  const seaR = d.tier === 0 ? Math.round(SEA.radius * 1.4) : SEA.radius;
   b.setData('bannerTill', s.time_ + SEA.wait + 0.6);
   // 예고 그래픽은 HERO_FOOT만큼 내려 그려지므로 미리 빼 둠
   mark(s, { x, y: y - HERO_FOOT, r: seaR, t: SEA.wait, max: SEA.wait, flat: true });
   sfx('boss'); sfx('blizzard'); s.cameras.main.shake(SEA.wait * 1000, 0.006);
-  for (let i = 0; i < 11; i++) s.later(i * 0.08, () => {
+  for (let i = 0; i < 14; i++) s.later(i * 0.08, () => {
     if (!b.active) return;
     for (let j = 0; j < 5; j++) {
       const a = Math.random() * Math.PI * 2, r = seaR * Phaser.Math.FloatBetween(0.85, 1.2);
@@ -408,7 +410,7 @@ function bloodDesperation(s: Battle, b: Sprite, B: BossCfg) {
   s.later(SEA.wait, () => {
     if (!b.active) return;
     d.hold = null; d.casting = false; d.poseT = 0.4; d.next = B.interval;
-    burst(s, 'dark-explosion', x, y, { scale: 1.8, tint: 0xff2838, from: 6, speed: 1.3 });
+    burst(s, 'dark-explosion', x, y, { scale: 1.8 * (seaR / 200), tint: 0xff2838, from: 6, speed: 1.3 });
     burst(s, 'fire-ring', x, y, { flat: true, scale: seaR * 2 / 188, tint: 0xc01428, from: 9, speed: 1.6 });
     ring(s, x, y, seaR, 0xb8142a, 12, 0.3); ring(s, x, y, seaR, 0xff9090, 4, 0.2);
     scatter(s, x, y, BLOOD, 40, seaR, 560);
@@ -535,9 +537,13 @@ function icePattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later: (f
       burst(s, 'frost-nova', x, y, { scale: 1.1, flat: true });
       for (const [px, py, type] of spots) if (alive(s) < W.max) summonMob(s, b, type, px, py);
       const speed = C.speed * STAGES.find(v => v.id === 'ice')!.boss.tempo;
+      const from = s.bullets.length;
       for (let i = 0; i < C.count; i++) shoot(s, b.x, b.y, Math.PI * 2 * i / C.count, speed, C.damage * d.atk, C.chill);
       // 시인성: 이번에 쏜 냉기탄만 청백 틴트·1.25배 (판정은 그대로)
-      for (const u of s.bullets.slice(-C.count)) if (u.chill) u.o.setTint(0xbfefff).setScale(1.25);
+      for (const u of s.bullets.slice(from)) {
+        u.o.setTint(0xbfefff).setScale(1.25);
+        if (b.getData('tier') === 0) { u.pierce = 0.35; u.cap = 0.33; }
+      }
     });
   }
 }

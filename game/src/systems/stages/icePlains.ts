@@ -18,7 +18,9 @@ const GAIN = 7, SURA_GAIN = 9.5, DECAY = 4, THAW = 55, DIM_THAW = 12;
 /** 둔화 시작 한기와 최대치, 동상, 온기, 합산 완화 상한 */
 const SLOW_FROM = 40, SLOW_MAX = 0.25, BITE_TIME = 2.5, BITE_SLOW = 0.4, BITE_TICK = 0.5, BITE_HIT = 0.015, BITE_RESET = 70, WARM_SPEED = 0.1, CUT_CAP = 0.8, RAGE_STORM = 0.5;
 /** 진한 빙판 반경·이속, 절대영도 서리폭풍 예고·지속·한기 증가(%/초) */
-const SLICK_R = 62, SLICK_SPEED = 0.15, DESP_WAIT = 1.2, DESP_TIME = 3.5, DESP_GAIN = 45;
+const SLICK_R = 62, SLICK_SPEED = 0.15, DESP_WAIT = 1.2, DESP_TIME = 4.5, DESP_GAIN = 55;
+/** 발악 동상·직접 냉기 피해(최대 체력 비율) */
+const DESP_HARSH_HIT = 0.045, DESP_DIRECT_HIT = 0.035;
 
 /** o.y = 바닥선, dim > 0 이면 불씨 상태 */
 export interface Brazier { o: Phaser.GameObjects.Image; dim: number; block: Obstacle }
@@ -26,7 +28,7 @@ export interface Ice {
   braziers: Brazier[]; chill: number; storm: number; next: number; warned: boolean; bite: number; warm: number;
   source?: Brazier; realm: number;
   slicks: { x: number; y: number }[];
-  despWait: number; desp: number; biteTick: number; harsh: boolean; tinted: boolean;
+  despWait: number; desp: number; biteTick: number; despTick: number; harsh: boolean; tinted: boolean;
 }
 
 /** 진한 빙판 위 서리 반짝임: 2px 도트 2~3개가 0.5초 동안 떴다 사라지고 자리를 옮김 */
@@ -77,7 +79,7 @@ export function createIce(s: Battle, stage: string, reserved: Obstacle[]): Ice |
     s.add.image(x, y, 'deco_ice_patch').setDisplaySize(SLICK_R * 2.1, SLICK_R * 2.1 * GROUND_SQUASH).setTint(0xd4f6ff).setAlpha(0.84).setDepth(DEPTH_GROUND_FX);
     frostGlints(s, x, y);
   }
-  return { slicks, despWait: 0, desp: 0, biteTick: 0, harsh: false, tinted: false, braziers, chill: 0, storm: 0, next: s.training ? 8 : mode.sura ? C.suraInterval : C.interval, warned: false, bite: 0, warm: 0, realm: load().realm };
+  return { slicks, despWait: 0, desp: 0, biteTick: 0, despTick: 0, harsh: false, tinted: false, braziers, chill: 0, storm: 0, next: s.training ? 8 : mode.sura ? C.suraInterval : C.interval, warned: false, bite: 0, warm: 0, realm: load().realm };
 }
 
 /** 한서불침: 누적·둔화 완화율과 동상 지속피해 면제 여부 */
@@ -112,7 +114,7 @@ export function onSlick(s: Battle) {
 export function startDesperation(s: Battle) {
   const ice = s.ice;
   if (!ice) return;
-  ice.despWait = DESP_WAIT;
+  ice.despWait = DESP_WAIT; ice.despTick = 0.5;
   sfx('blizzard'); s.cameras.main.shake(1200, 0.008);
 }
 
@@ -156,22 +158,31 @@ export function updateIce(s: Battle, dt: number) {
   }
 
   const r = resist(s);
-  if (r.immune) { ice.chill = ice.bite = 0; frostTint(s, false); return; }
+  const firstBoss = !!s.boss?.active && s.boss.getData('tier') === 0;
+  // 한서불침 면역도 절대영도 서리폭풍(과 그때 걸린 동상)은 막지 못함
+  if (r.immune && ice.desp <= 0 && ice.bite <= 0) { ice.chill = ice.bite = 0; frostTint(s, false); return; }
   if (lit) { if (ice.bite > 0 || ice.chill >= 100) ice.chill = ice.bite = 0; ice.chill -= THAW * dt; }
   else {
     if (dim) ice.chill -= DIM_THAW * dt;
     const power = stormPower(s);
-    if (ice.desp > 0) { if (ice.warm <= 0) ice.chill += DESP_GAIN * (1 - r.gain / 2) * dt; }
+    if (ice.desp > 0) { if (ice.warm <= 0) ice.chill += (firstBoss ? 68 : DESP_GAIN) * (1 - Math.min(0.5, r.gain / 2)) * dt; }
     else if (!power) ice.chill -= DECAY * dt;
     else if (ice.warm <= 0) ice.chill += (mode.sura ? SURA_GAIN : GAIN) * power * (1 - r.gain) * dt;
   }
   ice.chill = Phaser.Math.Clamp(ice.chill, 0, 100);
 
+  // 서리폭풍: 화로 곁·온기가 없으면 0.5초마다 직접 냉기 피해
+  if (ice.desp > 0 && !lit && ice.warm <= 0 && (ice.despTick -= dt) <= 1e-6) {
+    ice.despTick += 0.5;
+    if (!s.god && !s.over) frostDamage(s, s.stats.hp * (firstBoss ? 0.05 : DESP_DIRECT_HIT));
+  }
+
   if (ice.bite > 0) {
     // 서리폭풍으로 걸린 동상은 경지·합성 피해 면제가 통하지 않음
     if ((ice.biteTick -= dt) <= 1e-6) {
       ice.biteTick += BITE_TICK;
-      if ((ice.harsh || !r.noBite) && !s.god && !s.over) frostDamage(s, s.stats.hp * BITE_HIT);
+      const pct = ice.harsh ? (firstBoss ? 0.06 : DESP_HARSH_HIT) : BITE_HIT;
+      if ((ice.harsh || !r.noBite) && !s.god && !s.over) frostDamage(s, s.stats.hp * pct);
     }
     if ((ice.bite -= dt) <= 0) ice.chill = Math.min(ice.chill, BITE_RESET);
   } else if (ice.chill >= 100) {
@@ -215,7 +226,7 @@ export function drawChill(g: Phaser.GameObjects.Graphics, s: Battle) {
 export function iceStatus(s: Battle) {
   const ice = s.ice;
   if (!ice) return '';
-  if (resist(s).immune) return ice.storm > 0 ? `눈보라 ${Math.ceil(ice.storm)}초 · 한서불침` : '';
+  if (resist(s).immune && ice.desp <= 0 && ice.bite <= 0) return ice.storm > 0 ? `눈보라 ${Math.ceil(ice.storm)}초 · 한서불침` : '';
   return [ice.desp > 0 ? `절대영도 ${Math.ceil(ice.desp)}초` : ice.storm > 0 ? `눈보라 ${Math.ceil(ice.storm)}초` : stormPower(s) ? '광폭 눈보라' : '', ice.chill > 0 ? `한기 ${Math.ceil(ice.chill)}%` : '',
     ice.bite > 0 ? '동상!' : '', ice.warm > 0 ? `온기 ${Math.ceil(ice.warm)}초` : ''].filter(Boolean).join(' · ');
 }

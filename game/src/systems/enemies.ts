@@ -26,7 +26,7 @@ interface Kind { hp: number; speed: number; damage: number; reach?: number; leap
 interface SpikeCast { range: number; aim: number; cooldown: number; radius: number; damage: number; chill: number; max: number }
 const kindOf = (type: string) => (E.types as Record<string, Kind>)[type] as Kind | undefined;
 
-export interface Bullet { o: Phaser.GameObjects.Image; vx: number; vy: number; life: number; dmg: number; chill?: number; /** 꼬리 입자 색 · 발광 */ trail?: number; tick?: number; glow?: Phaser.GameObjects.Ellipse }
+export interface Bullet { o: Phaser.GameObjects.Image; vx: number; vy: number; life: number; dmg: number; chill?: number; pierce?: number; cap?: number; /** 꼬리 입자 색 · 발광 */ trail?: number; tick?: number; glow?: Phaser.GameObjects.Ellipse }
 export type EnemyType = keyof typeof E.types;
 
 export function spawnEnemy(s: Battle, type: EnemyType, x: number, y: number, opt: { elite?: boolean; swift?: boolean; hp?: number; tier?: EliteTier } = {}) {
@@ -151,7 +151,11 @@ export function updateEnemies(s: Battle, dt: number) {
     }
     // 발밑 기준 상자끼리 겹칠 때만 접촉 (적은 판정 크기의 40%를 반폭·반높이로)
     const B = D.player.hurtbox, ex = d.rx * 0.4, ey = d.ry * 0.4;
-    if (s.air <= 0 && Math.abs(f.x - h.x) < B.w / 2 + ex && Math.abs(footY(f) - ey - (h.y + HERO_FOOT - B.h / 2)) < B.h / 2 + ey && s.hurt(d.damage) && k?.chillOnHit) addChill(s, k.chillOnHit);
+    if (s.air <= 0 && Math.abs(f.x - h.x) < B.w / 2 + ex && Math.abs(footY(f) - ey - (h.y + HERO_FOOT - B.h / 2)) < B.h / 2 + ey) {
+      // 첫 보스의 접촉·돌진: 방어 35% 관통 + 피격 상한 33%
+      const hitHero = f === s.boss && f.getData('tier') === 0 ? s.hurt(d.damage, 0.35, 0.33) : s.hurt(d.damage);
+      if (hitHero && k?.chillOnHit) addChill(s, k.chillOnHit);
+    }
     if (d.burn > 0) {
       d.burn -= dt; d.burnTick += dt;
       if (d.burn <= 0) restoreTint(f);
@@ -167,7 +171,7 @@ export function updateBullets(s: Battle, dt: number) {
     if (b.trail !== undefined && (b.tick = (b.tick ?? 0) - dt) <= 0) { b.tick = 0.07; px(s, b.o.x, b.o.y, b.trail, -b.vx * 0.04, -b.vy * 0.04, 240, 3); }
     const B = D.player.hurtbox;
     const touch = Math.abs(b.o.x - s.hero.x) < B.w / 2 + 3 && Math.abs(b.o.y - (s.hero.y + HERO_FOOT - B.h / 2)) < B.h / 2 + 3;
-    if (touch && s.hurt(b.dmg) && b.chill) addChill(s, b.chill);
+    if (touch && s.hurt(b.dmg, b.pierce ?? 0, b.cap) && b.chill) addChill(s, b.chill);
     if (touch || b.life <= 0) { b.o.destroy(); s.bullets.splice(s.bullets.indexOf(b), 1); }
   }
 }

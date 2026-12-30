@@ -164,8 +164,8 @@ export function sword36(s: Battle, dmg: number, scale: number, hits: number) {
   const GATHER = 0.2, BURST = 0.22, END = 0.62, FIN = 0.65;
   // 마무리 참격 둘레는 범위가 커져도 화면 안에 남게 190px까지
   const ringR = Math.min(R, 190), finishR = ringR + 30 * scale;
-  // 2단계에서 한 적이 받는 최대 타수: 36타(Lv.1) 16타 → 54타(Lv.8) 22타
-  const cap = Phaser.Math.Clamp(16 + Math.floor((hits - 36) / 3), 16, 22);
+  // 2단계에서 한 적이 받는 최대 타수: 36타(Lv.1) 16타 → 54타(Lv.8) 22타, 62타(Lv.10) 24타 (상한 26)
+  const cap = Phaser.Math.Clamp(16 + Math.floor((hits - 36) / 3), 16, 26);
   /** 분신 모션 6종: [자세, 프레임, 띄움] */
   const MOTIONS = [['hero_attack', 0, 0], ['hero_dash', 0, 0], ['hero_attack', 1, 0], ['hero_jump', 1, 8], ['hero_attack', 2, 0], ['hero_jump', 2, 6]] as const;
   /** 자세별 반월 검기: [두께, 폭, 기울기(±25~45°), 도달 거리]. 그릴 때 두께·폭은 0.65배 */

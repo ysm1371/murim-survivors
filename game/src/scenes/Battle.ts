@@ -222,7 +222,9 @@ export default class Battle extends Phaser.Scene {
     // 대시 무적(invuln)과 점프 체공(air)
     if (this.god || this.invuln > 0 || this.air > 0 || this.over || this.choosing) return false;
     sfx('hurt');
-    this.hp -= Math.min(this.stats.hp * (cap ?? hitCap(this.time_)), amount * (1 - Math.min(D.player.maxDR, this.passive('iron_shirt')) * (1 - pierce)));
+    // 개별 상한은 종결 상한보다 낮아지지 않음
+    const lim = cap !== undefined ? Math.max(hitCap(this.time_), cap) : hitCap(this.time_);
+    this.hp -= Math.min(this.stats.hp * lim, amount * (1 - Math.min(D.player.maxDR, this.passive('iron_shirt')) * (1 - pierce)));
     this.invuln = D.player.invuln; this.hurtT = 0.25; this.blink = D.player.invuln;
     this.cameras.main.shake(80, 0.006);
     onHurt(this);
