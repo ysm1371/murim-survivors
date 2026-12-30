@@ -1,5 +1,6 @@
 import { mode } from './levels';
 import { sfx } from './audio';
+import { toast } from './toast';
 import { canPlay, safePlay } from './anim';
 import Phaser from 'phaser';
 import E from '../data/enemies.json';
@@ -33,6 +34,10 @@ export interface BossCfg {
   donut?: { inner: number; outer: number; damage: number; chill: number };
   chase?: { count: number; gap: number; delay: number; radius: number; damage: number };
   frost?: { wolves: number; guards: number; radius: number; count: number; speed: number; damage: number; chill: number };
+  ngSlash?: { count: number; spread: number; length: number; width: number; damage: number };
+  ngDomain?: { radius: number; crossLen: number; crossWidth: number; damage: number };
+  ngSummon?: { add: number; cap: number; radius: number; fallbackCount: number; fallbackSpeed: number; fallbackDamage: number };
+  ngDash?: { count: number; length: number; width: number; time: number; damage: number };
 }
 const stageOf = (stage: string) => STAGES.find(x => x.id === stage)!;
 /** 지역별 패턴 속도(tempo)를 반영한 보스 설정. first(첫 보스)는 패턴 범위 ×1.5, 추적 빙주만 ×1.35 (도넛 안전지대 inner는 유지) */
@@ -44,7 +49,8 @@ export function bossOf(stage: string, first = false): BossCfg {
   const dash = line(B.dash);
   return { ...B, telegraph: B.telegraph / k, interval: B.interval / k * X.interval * (mode.sura ? X.suraInterval : 1), ring: B.ring && { ...B.ring, speed: B.ring.speed * k }, dash: dash && { ...dash, time: dash.time / k },
     leap: round(B.leap), fan: round(B.fan), chase: B.chase && { ...B.chase, radius: B.chase.radius * (first ? 1.35 : 1) }, cross: line(B.cross), spears: line(B.spears),
-    donut: B.donut && { ...B.donut, outer: B.donut.outer * s } };
+    donut: B.donut && { ...B.donut, outer: B.donut.outer * s },
+    ngDash: B.ngDash && { ...B.ngDash, time: B.ngDash.time / k }, ngSummon: B.ngSummon && { ...B.ngSummon, fallbackSpeed: B.ngSummon.fallbackSpeed * k } };
 }
 const clamp = (v: number) => Phaser.Math.Clamp(v, 40, D.map - 40);
 
@@ -182,7 +188,7 @@ export function updateBoss(s: Battle, dt: number) {
     if ((d.rageAt -= dt) <= 0) {
       d.rageAt = 12;
       for (let i = 0; i < 6; i++) {
-        const a = i * Math.PI / 3, type = (B.summon?.type ?? { bamboo: 'jiangshi', canyon: 'bandit', battlefield: 'blooddemon', ice: 'ice_guard' }[s.stage]) as EnemyType;
+        const a = i * Math.PI / 3, type = (B.summon?.type ?? { bamboo: 'jiangshi', canyon: 'bandit', battlefield: 'blooddemon', ice: 'ice_guard', namgung: 'namgung_disciple' }[s.stage]) as EnemyType;
         spawnEnemy(s, type, clamp(b.x + Math.cos(a) * 110), clamp(b.y + Math.sin(a) * 110), { tier: i % 3 ? 1 : 2 });
       }
     }
@@ -192,6 +198,8 @@ export function updateBoss(s: Battle, dt: number) {
     d.desperation = true; d.next = Math.max(d.next, 1.2);
     startDesperation(s); swirl(s, b);
   }
+  // 남궁천 필살기: 체력 30% 이하에서 한 번
+  if (B.key === 'boss_namgung' && !d.desperation && d.hp > 0 && d.hp <= d.maxHp * 0.3) { namgungDesperation(s, b, B); return; }
   // 착지·시전 자세를 잠깐 보여준 뒤 기본 도약으로 복귀
   if (!d.casting && !b.anims.isPlaying && (d.poseT -= dt) <= 0 && canPlay(s, b.texture.key)) safePlay(b, b.texture.key);
   if (d.casting || (d.next -= dt) > 0) return;
@@ -202,6 +210,7 @@ export function updateBoss(s: Battle, dt: number) {
     : { leap: 4, fan: 5, summon: 7, ring: 7, dash: 6, cross: 4 };
   const end = () => { d.casting = false; d.poseT = 0.4; };
   if (B.key === 'boss_ice') { icePattern(s, b, B, pattern, later, end); return; }
+  if (B.key === 'boss_namgung') { namgungPattern(s, b, B, pattern, later, end); return; }
   pose(b, poses[pattern]);
   const toHero = () => Math.atan2(s.hero.y - b.y, s.hero.x - b.x);
   if (pattern === 'leap') {
@@ -296,7 +305,7 @@ function volley(s: Battle, b: Sprite, count: number, speed: number, damage: numb
   for (let i = 0; i < count; i++) shoot(s, b.x, b.y, Math.PI * 2 * i / count, speed, damage);
   for (const u of s.bullets.slice(from)) {
     u.o.setScale(1.25);
-    u.trail = blood ? 0xd81830 : 0x52e0b8;
+    u.trail = blood ? 0xd81830 : s.stage === 'namgung' ? 0x6cd8ff : 0x52e0b8;
     if (b.getData('tier') === 0) { u.pierce = 0.35; u.cap = 0.33; }
     if (!blood) continue;
     const glow = s.add.ellipse(u.o.x, u.o.y, 22, 22, 0xff2038, 0.45).setDepth(5.9).setBlendMode('ADD');
@@ -548,4 +557,141 @@ function icePattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later: (f
       }
     });
   }
+}
+
+const AZURE = 0x6cd8ff, GOLDEN = 0xffd35a;
+const SWORD = [AZURE, GOLDEN, 0xffffff];
+
+/** 창천·황금 검기 띠. (x, y)는 발밑 좌표, (x, y)에서 a 방향으로 length */
+function swordBeam(s: Battle, x: number, y: number, a: number, length: number, width: number) {
+  for (const [w, color, alpha] of [[width, 0x2a8ce0, 0.6], [width * 0.6, GOLDEN, 0.6], [width * 0.25, 0xffffff, 0.95]]) {
+    const o = s.add.rectangle(x, y, length, w, color, alpha).setOrigin(0, 0.5).setRotation(a).setDepth(DEPTH_GROUND_FX + 0.15).setBlendMode('ADD');
+    s.tweens.add({ targets: o, alpha: 0, delay: 180, duration: 300, onComplete: () => o.destroy() });
+  }
+  for (let d = 60; d <= length; d += 60) s.later(0.2 * d / length, () => scatter(s, x + Math.cos(a) * d, y + Math.sin(a) * d, SWORD, 4, width, 320));
+}
+
+/** 남궁천 4패턴. 좌표·판정은 기존 보스 패턴과 같이 몸 좌표 기준, 그림만 HERO_FOOT 아래 */
+function namgungPattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later: (fn: () => void) => void, end: () => void) {
+  const d = b.data.values;
+  const toHero = () => Math.atan2(s.hero.y - b.y, s.hero.x - b.x);
+  const act = () => { safePlay(b, 'boss_namgung_atk'); sfx('blood_slash'); };
+  act();
+  if (pattern === 'ng_slash') {
+    const C = B.ngSlash!, x = b.x, y = b.y, a0 = toHero();
+    const angles = Array.from({ length: C.count }, (_, i) => a0 + Phaser.Math.DegToRad((i - (C.count - 1) / 2) * C.spread));
+    for (const a of angles) mark(s, { x, y, r: C.length, kind: 'line', ang: a, width: C.width });
+    later(() => {
+      end(); sfx('blood_slash');
+      for (const a of angles) {
+        swordBeam(s, x, y + HERO_FOOT, a, C.length, C.width);
+        blade(s, x + Math.cos(a) * 70, y + HERO_FOOT + Math.sin(a) * 70, a, 70, 110, AZURE, 260);
+      }
+      strike(s, angles.some(a => inLine(s.hero.x, s.hero.y, x, y, a, C.length, C.width)), C.damage);
+    });
+  } else if (pattern === 'ng_domain') {
+    const C = B.ngDomain!, x = b.x, y = b.y, seq = d.seq;
+    const angles = [0, 1, 2, 3].map(i => i * Math.PI / 2);
+    mark(s, { x, y, r: C.radius, flat: true });
+    later(() => {
+      const fy = y + HERO_FOOT;
+      ring(s, x, fy, C.radius, GOLDEN, 10, 0.3); ring(s, x, fy, C.radius * 0.72, AZURE, 5, 0.2);
+      scatter(s, x, fy, SWORD, 24, C.radius, 420);
+      s.cameras.main.shake(200, 0.007); sfx('fire_blast');
+      strike(s, Math.hypot(s.hero.x - x, (s.hero.y - y) / GROUND_SQUASH) <= C.radius, C.damage);
+      for (const a of angles) mark(s, { x, y, r: C.crossLen, kind: 'line', ang: a, width: C.crossWidth, t: 0.35, max: 0.35 });
+      s.later(0.35, () => {
+        if (!b.active || d.seq !== seq) return;
+        end(); sfx('blood_slash'); s.cameras.main.shake(220, 0.007);
+        for (const a of angles) swordBeam(s, x, fy, a, C.crossLen, C.crossWidth);
+        strike(s, angles.some(a => inLine(s.hero.x, s.hero.y, x, y, a, C.crossLen, C.crossWidth)), C.damage);
+      });
+    });
+  } else if (pattern === 'ng_summon') {
+    const C = B.ngSummon!;
+    const room = () => Math.max(0, C.cap - (s.foes.getChildren() as Sprite[]).filter(f => f.active && f.getData('type') === 'namgung_guardian').length);
+    const n = Math.min(C.add, room());
+    if (!n) {
+      mark(s, { x: b.x, y: b.y, r: 50, spokes: C.fallbackCount });
+      later(() => {
+        end();
+        ring(s, b.x, b.y + HERO_FOOT, 90, AZURE, 8, 0.2); ring(s, b.x, b.y + HERO_FOOT, 72, GOLDEN, 4, 0.2);
+        volley(s, b, C.fallbackCount, C.fallbackSpeed, C.fallbackDamage * d.atk, false);
+      });
+      return;
+    }
+    const turn = Math.random() * Math.PI * 2;
+    const spots = Array.from({ length: n }, (_, i) => {
+      const a = turn + Math.PI * 2 * i / n;
+      return [clamp(b.x + Math.cos(a) * C.radius), clamp(b.y + Math.sin(a) * C.radius)] as const;
+    });
+    spots.forEach(([x, y]) => mark(s, { x, y, r: 22, flat: true }));
+    later(() => {
+      end();
+      // 예고 중에 수가 바뀌어도 상한을 넘기지 않게 스폰 직전에 다시 셈
+      for (const [x, y] of spots.slice(0, room())) {
+        const foot = footY(summonMob(s, b, 'namgung_guardian', x, y));
+        ring(s, x, foot, 30, GOLDEN, 5, 0.3); ring(s, x, foot, 20, AZURE, 3, 0.3);
+        scatter(s, x, foot - 6, SWORD, 10, 32, 400);
+      }
+    });
+  } else {
+    const C = B.ngDash!;
+    const charge = (left: number) => {
+      const a = toHero(), x = b.x, y = b.y;
+      act();
+      mark(s, { x, y, r: C.length, kind: 'line', ang: a, width: C.width * 2 });
+      later(() => {
+        d.damage = C.damage * d.atk;
+        const x1 = clamp(x + Math.cos(a) * C.length), y1 = clamp(y + Math.sin(a) * C.length);
+        d.move = { t: 0, time: C.time, height: 0, x0: x, y0: y, x1, y1, trail: 0x2a8ce0,
+          done: () => {
+            d.damage = B.damage * d.atk;
+            const fy = y1 + HERO_FOOT;
+            ring(s, x1, fy, 72, AZURE, 7, 0.3); ring(s, x1, fy, 52, GOLDEN, 3, 0.2);
+            scatter(s, x1, fy, SWORD, 10, 60, 340); s.cameras.main.shake(120, 0.005);
+            strike(s, Math.hypot(s.hero.x - x1, (s.hero.y - y1) / GROUND_SQUASH) <= 72, C.damage);
+            if (left > 1) charge(left - 1); else end();
+          } };
+      });
+    };
+    charge(C.count);
+  }
+}
+
+/** 제왕검형·천하호령: 원형 역장 → ±40° X자 일검 2연 + 방사 검기 */
+const DECREE = { radius: 260, wait: 1.3, gap: 0.55, mult: 1.6, length: 560, width: 64, bullets: 22 };
+function namgungDesperation(s: Battle, b: Sprite, B: BossCfg) {
+  const d = b.data.values, x = b.x, y = b.y, fy = y + HERO_FOOT, seq = (d.seq ?? 0) + 1;
+  // 진행 중인 패턴(예고·돌진)은 끊음
+  d.desperation = true; d.seq = seq; d.move = null; d.casting = true; d.damage = B.damage * d.atk; d.hold = { x, y };
+  s.marks = s.marks.filter(m => !m.own);
+  d.invulnUntil = s.time_ + 0.9; shield(s, b);
+  safePlay(b, 'boss_namgung_atk');
+  toast('「제왕검형·천하호령」', true);
+  const R = DECREE.radius * (d.tier === 0 ? 1.25 : 1);
+  mark(s, { x, y, r: R, flat: true, t: DECREE.wait, max: DECREE.wait });
+  sfx('boss'); s.cameras.main.shake(DECREE.wait * 1000, 0.005);
+  const alive = () => b.active && d.seq === seq;
+  const cut = (deg: number, last: boolean) => {
+    const a = Phaser.Math.DegToRad(deg), half = DECREE.length, sx = x - Math.cos(a) * half, sy = y - Math.sin(a) * half;
+    mark(s, { x: sx, y: sy, r: half * 2, kind: 'line', ang: a, width: DECREE.width, t: DECREE.gap, max: DECREE.gap });
+    s.later(DECREE.gap, () => {
+      if (!alive()) return;
+      safePlay(b, 'boss_namgung_atk'); sfx('blood_slash'); s.cameras.main.shake(240, 0.01);
+      swordBeam(s, sx, sy + HERO_FOOT, a, half * 2, DECREE.width);
+      strike(s, inLine(s.hero.x, s.hero.y, sx, sy, a, half * 2, DECREE.width), B.damage * DECREE.mult);
+      if (!last) return;
+      d.hold = null; d.casting = false; d.poseT = 0.4; d.next = B.interval;
+      volley(s, b, DECREE.bullets, B.ngSummon!.fallbackSpeed, B.ngSummon!.fallbackDamage * d.atk, false);
+    });
+  };
+  s.later(DECREE.wait, () => {
+    if (!alive()) return;
+    ring(s, x, fy, R, GOLDEN, 12, 0.3); ring(s, x, fy, R * 0.8, AZURE, 6, 0.2);
+    scatter(s, x, fy, SWORD, 40, R, 560); sfx('fire_blast'); s.cameras.main.shake(400, 0.011);
+    strike(s, Math.hypot(s.hero.x - x, (s.hero.y - y) / GROUND_SQUASH) <= R, B.damage * DECREE.mult);
+    cut(40, false);
+    s.later(DECREE.gap, () => { if (alive()) cut(-40, true); });
+  });
 }

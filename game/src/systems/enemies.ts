@@ -22,7 +22,8 @@ const S = I.unique.boots.slow;
 const MIASMA = [0x12061c, 0x8c28ff, 0xd81858];
 interface Ranged { range: number; aim: number; cooldown: number; speed: number; damage: number }
 interface Charge { range: number; aim: number; speed: number; time: number; cooldown: number }
-interface Kind { hp: number; speed: number; damage: number; reach?: number; leapVault?: boolean; ranged?: Ranged; charge?: Charge; kbRes?: number; chillOnHit?: number; frostTrail?: boolean; spikeCast?: SpikeCast }
+interface Kind { hp: number; speed: number; damage: number; reach?: number; leapVault?: boolean; ranged?: Ranged; charge?: Charge; kbRes?: number; chillOnHit?: number; frostTrail?: boolean; spikeCast?: SpikeCast; scale?: number; cleave?: Cleave }
+interface Cleave { range: number; aim: number; radius: number; arc: number; damage: number; cooldown: number }
 interface SpikeCast { range: number; aim: number; cooldown: number; radius: number; damage: number; chill: number; max: number }
 const kindOf = (type: string) => (E.types as Record<string, Kind>)[type] as Kind | undefined;
 
@@ -31,15 +32,16 @@ export type EnemyType = keyof typeof E.types;
 
 export function spawnEnemy(s: Battle, type: EnemyType, x: number, y: number, opt: { elite?: boolean; swift?: boolean; hp?: number; tier?: EliteTier } = {}) {
   const k = E.types[type] as Kind, d = difficulty(s.time_, s.endless), rolled = s.training ? 0 : rollElite(s.time_, s.endless, mode.sura);
-  const tier = (opt.tier ?? (opt.elite ? Math.max(1, rolled) : rolled)) as EliteTier, el = tier ? E.elites[String(tier) as '1' | '2' | '3'] : undefined;
+  // 남궁 호법은 고유 친위 개체: elite 지정이 없으면 정예 굴림(보스 소환 등급 포함)을 타지 않음
+  const tier = (type === 'namgung_guardian' && !opt.elite ? 0 : opt.tier ?? (opt.elite ? Math.max(1, rolled) : rolled)) as EliteTier, el = tier ? E.elites[String(tier) as '1' | '2' | '3'] : undefined;
   const endlessHp = (el as { endlessHp?: number } | undefined)?.endlessHp;
   const st = STAGES.find(x => x.id === s.stage)!;
   const mult = st.hpMult * lateMult(s.time_) * d.hp * ((s.endless ? endlessHp ?? el?.hp : el?.hp) ?? 1) * (opt.hp ?? 1);
-  const spd = d.speed * st.speedMult * (opt.swift ? W.swift : 1) * (el?.speed ?? 1), atk = d.atk * st.atkMult * (el?.damage ?? 1), size = el?.scale ?? 1;
+  const spd = d.speed * st.speedMult * (opt.swift ? W.swift : 1) * (el?.speed ?? 1), atk = d.atk * st.atkMult * (el?.damage ?? 1), size = (el?.scale ?? 1) * (k.scale ?? 1);
   const f = s.add.sprite(x, y, type).setDepth(3).setScale(size);
   s.foes.add(f);
   f.setData({ type, hp: k.hp * mult * (1 + E.hpGrowthPerMin * s.time_ / 60), speed: k.speed * spd, spd, atk, damage: k.damage * E.mobDamage * atk, rx: (k.reach ?? 18) * size, ry: (k.reach ?? 24) * size, rush: 0,
-    elite: !!el, eliteTier: tier, kbRes: Math.min(0.95, (el?.kbRes ?? 0) + (k.kbRes ?? 0)), cast: 0, maxHp: k.hp * mult * (1 + E.hpGrowthPerMin * s.time_ / 60), size, baseTint: el?.tint ?? 0, kb: 0, kv: 200, burn: 0, burnDps: 0, burnTick: 0, burnSrc: '', cool: 1, aim: 0, ang: 0, bladeT: 0 });
+    elite: !!el, eliteTier: tier, kbRes: Math.min(0.95, (el?.kbRes ?? 0) + (k.kbRes ?? 0)), cast: 0, maxHp: k.hp * mult * (1 + E.hpGrowthPerMin * s.time_ / 60), size, baseTint: el?.tint ?? 0, kb: 0, kv: 200, burn: 0, burnDps: 0, burnTick: 0, burnSrc: '', cool: 1, aim: 0, ang: 0, bladeT: 0, cleaveT: 0, cleaveCool: 1.5, cleaveAng: 0 });
   if (el) f.setTint(el.tint);
   safePlay(f, type);
   return f;
@@ -51,6 +53,7 @@ export function shoot(s: Battle, x: number, y: number, a: number, speed: number,
   if (s.bullets.length >= W.endless.bullets) return;
   const o = s.add.image(x, y, s.stage === 'battlefield' ? 'proj_blood' : 'proj_talisman').setRotation(a).setDepth(6);
   if (chill) o.setTint(0x9fe8ff).setTintMode(Phaser.TintModes.FILL);
+  else if (s.stage === 'namgung') o.setTint(0x6cd8ff).setTintMode(Phaser.TintModes.FILL);
   s.bullets.push({ o, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 6, dmg, chill });
 }
 
@@ -70,6 +73,21 @@ function spikeCast(s: Battle, c: SpikeCast, atk: number, vx: number, vy: number)
   });
 }
 
+/** 남궁 호법 베기: 창천·황금 부채꼴 검기. (x, y)는 발밑 좌표, 점프 체공 중에는 회피 */
+function cleaveStrike(s: Battle, c: Cleave, x: number, y: number, a: number, atk: number) {
+  const arc = Phaser.Math.DegToRad(c.arc);
+  const g = s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.2);
+  for (const [k, color, alpha] of [[1, 0x2a8ce0, 0.55], [0.72, 0xffd35a, 0.5]]) g.fillStyle(color, alpha).slice(x, y, c.radius * k, a - arc / 2, a + arc / 2).fillPath();
+  s.tweens.add({ targets: g, alpha: 0, delay: 100, duration: 240, onComplete: () => g.destroy() });
+  for (const [r, color] of [[0.92, 0x6cd8ff], [0.7, 0xffe49c]] as const) for (let i = 0; i <= 8; i++) {
+    const b = a - arc / 2 + arc * i / 8;
+    px(s, x + Math.cos(b) * c.radius * r, y + Math.sin(b) * c.radius * r, color, Math.cos(b) * 30, Math.sin(b) * 30, 300, 4)?.setDepth(6);
+  }
+  sfx('blood_slash');
+  const dx = s.hero.x - x, dy = s.hero.y + HERO_FOOT - y;
+  if (s.air <= 0 && Math.hypot(dx, dy) <= c.radius && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - a)) <= arc / 2) s.hurt(c.damage * E.mobDamage * atk);
+}
+
 export function updateEnemies(s: Battle, dt: number) {
   const h = s.hero, view = s.cameras.main.worldView;
   const was = heroAt.get(s) ?? h, hvx = dt ? (h.x - was.x) / dt : 0, hvy = dt ? (h.y - was.y) / dt : 0;
@@ -78,7 +96,7 @@ export function updateEnemies(s: Battle, dt: number) {
   for (const f of [...s.foes.getChildren()] as Sprite[]) {
     if (!f.active || f.getData('prop')) continue;
     const d = f.data.values, a = Math.atan2(h.y - f.y, h.x - f.x);
-    const k = kindOf(d.type), r = k?.ranged, c = k?.charge, sp = k?.spikeCast;
+    const k = kindOf(d.type), r = k?.ranged, c = k?.charge, sp = k?.spikeCast, cl = k?.cleave;
     let speed = d.speed;
     const far = s.stage !== 'bamboo' || mode.sura || s.endless ? 1.15 : 1;
     if (r) {
@@ -101,7 +119,19 @@ export function updateEnemies(s: Battle, dt: number) {
     }
     // 돌진형: 붉은 조준선으로 예고한 방향으로 달려듦
     let dir = a;
-    if (c) {
+    // 베기: 돌진·조준과 겹치지 않게 분기
+    if (cl) {
+      if (d.cleaveT > 0) {
+        speed = 0;
+        if (!(d.freeze > 0) && (d.cleaveT -= dt) <= 0) cleaveStrike(s, cl, f.x, footY(f), d.cleaveAng, d.atk ?? 1);
+      } else if ((d.cleaveCool -= dt) <= 0 && !(d.rush > 0) && !(d.aim > 0) && !(d.freeze > 0) && view.contains(f.x, f.y) && Math.hypot(h.x - f.x, h.y + HERO_FOOT - footY(f)) < cl.range) {
+        d.cleaveT = cl.aim; d.cleaveCool = cl.cooldown; d.cleaveAng = Math.atan2(h.y + HERO_FOOT - footY(f), h.x - f.x);
+        // 예고 그래픽은 HERO_FOOT만큼 내려 그려지므로 미리 뺌
+        s.marks.push({ x: f.x, y: footY(f) - HERO_FOOT, r: cl.radius, t: cl.aim, max: cl.aim, kind: 'fan', ang: d.cleaveAng, arc: Phaser.Math.DegToRad(cl.arc), width: 0, mob: true });
+        safePlay(f, `${d.type}_atk`);
+      }
+    }
+    if (c && !(d.cleaveT > 0)) {
       if (d.rush > 0) { d.rush -= dt; speed = c.speed * (d.spd ?? 1); dir = d.ang; }
       else if (d.aim > 0) { speed = 0; if ((d.aim -= dt) <= 0) { d.rush = c.time; d.cool = c.cooldown; } }
       else if ((d.cool -= dt) <= 0 && view.contains(f.x, f.y) && Phaser.Math.Distance.Between(f.x, f.y, h.x, h.y) < c.range) { d.aim = c.aim; d.ang = a; }
@@ -146,7 +176,7 @@ export function updateEnemies(s: Battle, dt: number) {
     const atk = `${d.type}_atk`;
     if (s.anims.exists(atk)) {
       const busy = f.anims.currentAnim?.key === atk && f.anims.isPlaying;
-      const start = sp ? d.cast > 0 : r ? d.aim > 0 : c ? d.aim > 0 || d.rush > 0 : Math.abs(f.x - h.x) < 34 && Math.abs(f.y - h.y) < 34;
+      const start = d.cleaveT > 0 ? true : sp ? d.cast > 0 : r ? d.aim > 0 : c ? d.aim > 0 || d.rush > 0 : Math.abs(f.x - h.x) < 34 && Math.abs(f.y - h.y) < 34;
       if (!busy) safePlay(f, start ? atk : d.type, !start);
     }
     // 발밑 기준 상자끼리 겹칠 때만 접촉 (적은 판정 크기의 40%를 반폭·반높이로)

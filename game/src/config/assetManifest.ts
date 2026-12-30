@@ -212,6 +212,23 @@ const LIST: [string, number, number][] = [
   ['thunder_blade', 32, 32],
   ['cheonsal_aura', 32, 32],
   ['eight_gates', 32, 32],
+  ['bg_map4', 640, 1080],
+  ['tile_namgung', 512, 512],
+  ['namgung_disciple', 48, 48],
+  ['namgung_duelist', 48, 48],
+  ['namgung_cultivator', 48, 48],
+  ['namgung_guardian', 48, 48],
+  ['boss_namgung', 64, 64],
+  ['deco_ng_pine', 112, 112],
+  ['deco_ng_statue', 96, 112],
+  ['deco_ng_brazier', 72, 84],
+  ['deco_ng_mosaic', 128, 84],
+  ['deco_ng_lantern', 64, 96],
+  ['deco_ng_rack', 96, 92],
+  ['deco_ng_wall_h', 140, 52],
+  ['deco_ng_rail_h', 140, 52],
+  ['deco_ng_wall_d', 116, 80],
+  ['deco_ng_rail_d', 116, 80],
 ];
 // color는 파일 로딩 실패 시의 대체 도형 색
 export const ASSETS: Asset[] = LIST.map(([key, w, h]) => ({ key, path: `custom/${key}.png`, w, h, color: '#8a6d3b' }));
@@ -259,4 +276,9 @@ export const ANIMS: [string, string, number, number, number, number][] = [
   ['ice_guard', 'ice_guard', 0, 3, 7, -1], ['ice_guard_atk', 'ice_guard', 4, 7, 9, 0],
   ['ice_lancer', 'ice_lancer', 0, 3, 9, -1], ['ice_lancer_atk', 'ice_lancer', 4, 7, 9, 0],
   ['ice_sorcerer', 'ice_sorcerer', 0, 3, 7, -1], ['ice_sorcerer_atk', 'ice_sorcerer', 4, 7, 6, 0],
+  ['namgung_disciple', 'namgung_disciple', 0, 3, 9, -1], ['namgung_disciple_atk', 'namgung_disciple', 4, 7, 10, 0],
+  ['namgung_duelist', 'namgung_duelist', 0, 3, 11, -1], ['namgung_duelist_atk', 'namgung_duelist', 4, 7, 11, 0],
+  ['namgung_cultivator', 'namgung_cultivator', 0, 3, 7, -1], ['namgung_cultivator_atk', 'namgung_cultivator', 4, 7, 7, 0],
+  ['namgung_guardian', 'namgung_guardian', 0, 3, 8, -1], ['namgung_guardian_atk', 'namgung_guardian', 4, 7, 9, 0],
+  ['boss_namgung', 'boss_namgung', 0, 3, 6, -1], ['boss_namgung_atk', 'boss_namgung', 4, 7, 8, 0],
 ];

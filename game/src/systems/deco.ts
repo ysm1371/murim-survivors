@@ -20,6 +20,7 @@ const SETS: Record<string, Deco[]> = {
 /** 2·3지역: 밑동 원 [폭 대비 x, 반경]. 긴 목책은 3개를 이어 캡슐로 */
 const LONG: [number, number][] = [[0.2, 15], [0.5, 15], [0.8, 15]];
 const SOLID: Record<string, [string, number, [number, number][]][]> = {
+  namgung: [['deco_ng_pine', 14, [[0.5, 14]]], ['deco_ng_statue', 8, [[0.5, 17]]], ['deco_ng_brazier', 8, [[0.5, 15]]], ['deco_ng_lantern', 10, [[0.5, 12]]], ['deco_ng_rack', 8, [[0.35, 15], [0.65, 15]]]],
   ice: [['deco_ice_pine', 20, [[0.5, 14]]], ['deco_ice_crystal', 14, [[0.36, 15], [0.64, 15]]], ['deco_ice_stele', 8, [[0.5, 16]]]],
   canyon: [['deco_canyon_wall', 15, LONG], ['deco_canyon_barricade', 15, LONG], ['deco_canyon_spikes', 15, LONG], ['deco_canyon_outpost', 15, LONG],
     ['deco_canyon_rock', 20, [[0.35, 17], [0.65, 17]]], ['deco_canyon_pine', 20, [[0.45, 14]]]],
@@ -27,11 +28,13 @@ const SOLID: Record<string, [string, number, [number, number][]][]> = {
 };
 /** 규칙 D: 2지역 그림자 [폭 대비 x, 밑에서 올린 높이 비율, 폭 비율]. 지면이 그려진 프롭(3지역)은 없음 */
 const SHADE: Record<string, [number, number, number][]> = {
+  deco_ng_pine: [[0.5, 0.08, 0.34]], deco_ng_statue: [[0.5, 0.09, 0.6]], deco_ng_brazier: [[0.5, 0.1, 0.55]], deco_ng_lantern: [[0.5, 0.08, 0.5]], deco_ng_rack: [[0.5, 0.1, 0.65]],
   deco_canyon_wall: [[0.5, 0.12, 0.72]], deco_canyon_barricade: [[0.5, 0.14, 0.62]], deco_canyon_outpost: [[0.5, 0.13, 0.68]], deco_canyon_rock: [[0.5, 0.15, 0.66]],
   deco_canyon_spikes: [[0.12, 0.17, 0.2], [0.36, 0.1, 0.22], [0.55, 0.15, 0.2], [0.72, 0.23, 0.2], [0.88, 0.31, 0.18]],
   deco_canyon_pine: [[0.41, 0.14, 0.3], [0.67, 0.1, 0.18], [0.86, 0.18, 0.16]],
 };
 const FLAT: Record<string, [string, number, number][]> = {
+  namgung: [['deco_ng_mosaic', 0.28, DEPTH_GROUND_FX + 0.02]],
   ice: [['deco_ice_patch', 0.4, 0.2]],
   canyon: [['deco_canyon_patch', 0.4, 0.2]],
   battlefield: [['deco_blood_patch', 0.4, 0.2], ['deco_blood_fallen_orthodox', 0.12, DEPTH_GROUND_FX + 0.01], ['deco_blood_fallen_factions', 0.12, DEPTH_GROUND_FX + 0.01]],
@@ -40,15 +43,26 @@ const FLAT: Record<string, [string, number, number][]> = {
 /** 점프·대시 돌파 지형: 그림 중심 기준 충돌 원 [dx, dy, r]. crack은 바닥에 깔림 */
 type Circles = [number, number, number][];
 const row = (r: number): Circles => [[-48, 0, r], [-16, 0, r], [16, 0, r], [48, 0, r]];
-const VAULT: { key: string; crack?: boolean; circles: Circles }[] = [
+type Vault = { key: string; crack?: boolean; circles: Circles };
+const diag: Circles = [[-34, -12, 18], [0, 4, 18], [34, 20, 18]];
+const VAULTS: Record<string, Vault[]> = {
+  namgung: [
+    { key: 'deco_ng_wall_h', circles: row(15) },
+    { key: 'deco_ng_rail_h', circles: row(13) },
+    { key: 'deco_ng_wall_d', circles: diag },
+    { key: 'deco_ng_rail_d', circles: diag },
+  ],
+  ice: [
   { key: 'deco_ice_cliff_h', circles: row(15) },
   { key: 'deco_ice_crack_h', crack: true, circles: row(13) },
   { key: 'deco_ice_cliff_d', circles: [[-34, -12, 18], [0, 4, 18], [34, 20, 18]] },
   { key: 'deco_ice_crack_d', crack: true, circles: [[-32, 19, 15], [0, 0, 15], [32, -19, 15]] },
-];
+  ],
+};
 /** 시작 지점·우물·화로에서 180px, 서로 260px 이상 띄워 통로가 막히지 않게 함 */
-function placeVaults(s: Phaser.Scene, size: number, field: Field) {
-  const rnd = new Phaser.Math.RandomDataGenerator(['vault_ice']), want = rnd.between(5, 6);
+function placeVaults(s: Phaser.Scene, stage: string, size: number, field: Field) {
+  const VAULT = VAULTS[stage];
+  const rnd = new Phaser.Math.RandomDataGenerator([`vault_${stage}`]), want = rnd.between(5, 6);
   const keep = [{ x: size / 2, y: size / 2 }, ...field.list], placed: { x: number; y: number }[] = [];
   for (let t = 0; t < 600 && placed.length < want; t++) {
     const x = rnd.between(160, size - 160), y = rnd.between(160, size - 160), v = VAULT[placed.length % VAULT.length];
@@ -83,7 +97,7 @@ function icePatches(s: Phaser.Scene, rnd: Phaser.Math.RandomDataGenerator, chanc
 function remaster(s: Phaser.Scene, stage: string, size: number, field: Field, no: NoPatch) {
   const rnd = new Phaser.Math.RandomDataGenerator([stage]), shade = s.add.graphics().setDepth(0.4).fillStyle(0x000000, 0.25);
   const list = SOLID[stage], total = list.reduce((a, e) => a + e[1], 0);
-  if (stage === 'ice') placeVaults(s, size, field);
+  if (VAULTS[stage]) placeVaults(s, stage, size, field);
   const each = (cell: number, fn: (x: number, y: number) => void) => {
     for (let x = 0; x < size; x += cell) for (let y = 0; y < size; y += cell) fn(x + rnd.between(0, cell), y + rnd.between(0, cell));
   };

@@ -10,8 +10,10 @@ export default class WorldMap extends Menu {
     this.headH = wide ? 56 : 72;
     this.label(w / 2, wide ? 30 : 50, '중원 지도', 22, '#ffe28a');
     STAGES.forEach((st, i) => {
-      const open = i === 0 || cleared.includes(STAGES[i - 1].id);
-      // 가로: 2×2 격자 / 세로: 한 줄로 4장 (넘치면 스크롤)
+      // req가 있으면 그 지역 정복 시 개방(분기), 없으면 직전 지역
+      const req = (st as { req?: string }).req;
+      const open = i === 0 || (req ? cleared.includes(req) : cleared.includes(STAGES[i - 1].id));
+      // 가로: 2열 격자 / 세로: 한 줄 (넘치면 스크롤, 하단 버튼은 고정 푸터)
       const cw = wide ? Math.min(340, (w - 48) / 2) : 320, ch = wide ? 164 : 136;
       const x = wide ? w / 2 + (i % 2 ? 1 : -1) * (cw / 2 + 8) : w / 2, y = wide ? 152 + Math.floor(i / 2) * 180 : 164 + i * 148;
       this.panel(x, y, cw, ch, 0x101216, open ? 0xc9a45c : 0x3b3f46);

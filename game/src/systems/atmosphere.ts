@@ -5,6 +5,7 @@ const MOOD: Record<string, { edge: string; alpha: number; fog?: boolean; mote?: 
   bamboo: { edge: '0,6,4', alpha: 0.55, fog: true },
   canyon: { edge: '120,50,10', alpha: 0.42, mote: { color: 0xd9b98a, vx: 16, vy: 3, size: 1.5, alpha: 0.35, n: 36 } },
   ice: { edge: '12,34,82', alpha: 0.55, mote: { color: 0xeaf6ff, vx: 42, vy: 34, size: 2, alpha: 0.75, n: 40 } },
+  namgung: { edge: '16,38,78', alpha: 0.42, mote: { color: 0xffe49c, vx: 8, vy: -12, size: 1.8, alpha: 0.48, n: 26 } },
   battlefield: { edge: '50,0,6', alpha: 0.5, mote: { color: 0xff5a2a, vx: 4, vy: -18, size: 2, alpha: 0.7, n: 30 } },
 };
 

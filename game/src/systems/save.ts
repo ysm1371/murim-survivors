@@ -11,7 +11,7 @@ export interface Save {
   version: 1; saveVersion: number; silver: number; stones: number; neigong: number; realm: number;
   traits: Record<string, number>; mastery: Record<string, number>;
   costumes: { unlocked: string[]; equipped: string; look?: string };
-  equipment: Item[]; equipped: Partial<Record<SlotId, string>>; cleared: string[]; suraCleared: string[]; ascension: number;
+  equipment: Item[]; equipped: Partial<Record<SlotId, string>>; cleared: string[]; suraCleared: string[]; defeatedBy: string[]; ascension: number;
   prologueSeen: boolean; talked: string[];
   codex: string[]; quests: Record<string, { n: number; claimed: boolean }>; banned: string[];
   stats: Record<string, number>; bounties: { id: string; n: number }[];
@@ -32,7 +32,7 @@ export function earnedPoints(x: { realm: number; cleared: unknown[]; quests: any
     + Math.min(13 * (P.mastery[0] + P.mastery[1]), SKILLS.reduce((n, k) => { const v = Number(x.mastery?.[k.id]) || 0; return n + (v >= tiers[1].at ? P.mastery[0] : 0) + (v >= tiers[2].at ? P.mastery[1] : 0); }, 0));
 }
 export const fresh = (): Save => ({ version: 1, saveVersion: 5, silver: 0, stones: 0, neigong: 0, realm: 1, traits: {}, mastery: {},
-  costumes: { unlocked: [], equipped: 'default' }, equipment: [], equipped: {}, cleared: [], suraCleared: [], ascension: 0, codex: [], quests: {}, banned: [], stats: {}, bounties: [], elixirBought: {}, honwondan: 0, reincarnations: 0, karma: 0, prologueSeen: false, talked: [], claimedRewards: [] });
+  costumes: { unlocked: [], equipped: 'default' }, equipment: [], equipped: {}, cleared: [], suraCleared: [], defeatedBy: [], ascension: 0, codex: [], quests: {}, banned: [], stats: {}, bounties: [], elixirBought: {}, honwondan: 0, reincarnations: 0, karma: 0, prologueSeen: false, talked: [], claimedRewards: [] });
 
 const obj = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const int = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
@@ -78,7 +78,7 @@ function sanitize(raw: unknown): Save {
   const banned = [...new Set(strings(r.banned))].filter(id => id !== 'samjae' && SKILLS.some(k => k.id === id)).slice(0, banLimit(int(r.reincarnations) ? META.realm.max : realm));
   return { version: 1, saveVersion: 5, silver: int(r.silver), stones: int(r.stones), neigong: int(r.neigong), realm, traits,
     mastery: Object.fromEntries(Object.entries(obj(r.mastery)).map(([k, v]) => [k, int(v)])),
-    stats, bounties, costumes, equipment, equipped, cleared: strings(r.cleared), suraCleared: strings(r.suraCleared), ascension: int(r.ascension), reincarnations: int(r.reincarnations), elixirBought: Object.fromEntries(ITEMS.elixirs.map(e => [e.id, int((r.elixirBought as any)?.[e.id])]).filter(([, n]) => n)), karma: int(r.karma), honwondan: Math.min(ITEMS.honwondan.max, int(r.honwondan)),
+    stats, bounties, costumes, equipment, equipped, cleared: strings(r.cleared), suraCleared: strings(r.suraCleared), defeatedBy: strings(r.defeatedBy), ascension: int(r.ascension), reincarnations: int(r.reincarnations), elixirBought: Object.fromEntries(ITEMS.elixirs.map(e => [e.id, int((r.elixirBought as any)?.[e.id])]).filter(([, n]) => n)), karma: int(r.karma), honwondan: Math.min(ITEMS.honwondan.max, int(r.honwondan)),
     codex: strings(r.codex).filter(id => MERGES.some(m => m.id === id)), quests, banned,
     prologueSeen: r.prologueSeen === true, talked: strings(r.talked), claimedRewards: strings(r.claimedRewards) };
 }

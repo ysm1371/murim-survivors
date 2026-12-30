@@ -273,6 +273,11 @@ export default class Battle extends Phaser.Scene {
   end(result: 'dead' | 'win') {
     if (this.over || this.training) return;
     this.over = result; this.anims.pauseAll(); this.tweens.pauseAll();
+    // 보스전 패배 기록 (7지역 해금용)
+    if (result === 'dead' && this.boss?.active) {
+      const sv = load();
+      if (!sv.defeatedBy.includes(this.stage)) { sv.defeatedBy.push(this.stage); persist(); }
+    }
     // 무한 생존 최고 기록 (저장은 settle에서)
     const stats = load().stats, key = `best_${this.stage}`, seconds = Math.floor(this.time_);
     const record = this.endless && seconds > (stats[key] ?? 0);

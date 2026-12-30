@@ -99,7 +99,11 @@
     "chill": 15,
     "max": 10
    }
-  }
+  },
+  "namgung_disciple": {"hp": 76, "speed": 52, "damage": 17},
+  "namgung_duelist": {"hp": 68, "speed": 58, "damage": 19, "reach": 34, "charge": {"range": 190, "aim": 0.5, "speed": 295, "time": 0.45, "cooldown": 3.3}},
+  "namgung_cultivator": {"hp": 64, "speed": 38, "damage": 16, "ranged": {"range": 255, "aim": 0.55, "cooldown": 2.7, "speed": 138, "damage": 18}},
+  "namgung_guardian": {"hp": 260, "speed": 48, "damage": 22, "reach": 36, "kbRes": 0.78, "scale": 1.24, "charge": {"range": 195, "aim": 0.65, "speed": 275, "time": 0.45, "cooldown": 4.6}, "cleave": {"range": 118, "aim": 0.58, "radius": 118, "arc": 105, "damage": 26, "cooldown": 4.0}}
  },
  "bosses": {
   "bamboo": {
@@ -256,7 +260,8 @@
     "damage": 14,
     "chill": 15
    }
-  }
+  },
+  "namgung": {"key": "boss_namgung", "name": "무림맹주 남궁천", "def": 0.66, "line": "창천의 검 아래 무릎 꿇어라. 네 무위는 여기서 끝이다.", "hp": 8200, "speed": 44, "damage": 28, "sizeMult": 1.8, "telegraph": 0.85, "interval": 2.0, "patterns": ["ng_slash", "ng_domain", "ng_summon", "ng_dash"], "ngSlash": {"count": 3, "spread": 22, "length": 460, "width": 32, "damage": 30}, "ngDomain": {"radius": 170, "crossLen": 360, "crossWidth": 28, "damage": 34}, "ngSummon": {"add": 2, "cap": 4, "radius": 110, "fallbackCount": 18, "fallbackSpeed": 125, "fallbackDamage": 18}, "ngDash": {"count": 3, "length": 250, "width": 30, "time": 0.28, "damage": 30}}
  },
  "elites": {
   "1": {
