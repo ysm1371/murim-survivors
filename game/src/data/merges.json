@@ -261,5 +261,88 @@
   "unit": "회",
   "scrollCost": 1,
   "ultimate": true
+ },
+ {
+  "id": "bagua_array",
+  "sect": "제갈세가",
+  "category": "광역",
+  "name": "기문팔괘진",
+  "mats": [
+   "array_talisman",
+   "lotus_array"
+  ],
+  "desc": "팔괘 진법 전개(둔화) → 8방위 연쇄 기공 폭격",
+  "damage": 34,
+  "cooldown": 5.0,
+  "range": 240,
+  "radius": 145,
+  "count": 4,
+  "per": 1,
+  "max": 8,
+  "countName": "폭격",
+  "unit": "회",
+  "scrollCost": 1
+ },
+ {
+  "id": "thunder_blade",
+  "sect": "하북팽가",
+  "category": "참격",
+  "name": "혼원벽력도",
+  "mats": [
+   "five_tiger_blade",
+   "ganggi_mind"
+  ],
+  "desc": "전방 대도 내려치기 → 지면 분쇄 충격파·강한 넉백",
+  "damage": 48,
+  "cooldown": 2.6,
+  "range": 115,
+  "radius": 88,
+  "count": 1,
+  "per": 1,
+  "max": 3,
+  "countName": "충격파",
+  "unit": "회"
+ },
+ {
+  "id": "cheonsal_aura",
+  "sect": "사패련",
+  "category": "버프",
+  "name": "천살연기공",
+  "mats": [
+   "burst_body",
+   "ganggi_mind"
+  ],
+  "desc": "고정쿨 12초 · 폭기 넉백 + 피해·치명피해 대폭 증폭 (공백기 공격력 -8%, Lv.10 공백 없음)",
+  "damage": 28,
+  "cooldown": 12.0,
+  "range": 145,
+  "radius": 145,
+  "count": 1,
+  "per": 0,
+  "countName": "폭기",
+  "unit": "회",
+  "fixedCd": true,
+  "scrollCost": 1
+ },
+ {
+  "id": "eight_gates",
+  "sect": "개방",
+  "category": "버프",
+  "name": "팔문둔갑·파천",
+  "mats": [
+   "open_gates",
+   "gale_haste"
+  ],
+  "desc": "고정쿨 12초 · 기파 넉백 + 치확·공속 대폭 증폭·쿨하한 개방 (공백기 이동기 쿨 +20%, Lv.10 공백 없음)",
+  "damage": 24,
+  "cooldown": 12.0,
+  "range": 145,
+  "radius": 145,
+  "count": 1,
+  "per": 0,
+  "countName": "기파",
+  "unit": "회",
+  "fixedCd": true,
+  "scrollCost": 1
  }
 ]

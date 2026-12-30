@@ -5,6 +5,7 @@ import { hit } from './damage';
 import { sfx } from './audio';
 import { FONT, view } from './screen';
 import { skin } from './costumes';
+import { knock } from './weapons';
 import { burst, ghost, groundSeal, px, scatter, take } from './vfx';
 import { bodyY, flat, footY, HERO_FOOT, GROUND_SQUASH, FALL_ORIGIN_Y, DEPTH_GROUND_FX } from './ground';
 
@@ -497,6 +498,61 @@ export function emperorSword(s: Battle, dmg: number, scale: number, slashCount: 
     for (const f of [...s.foes.getChildren()] as Sprite[]) {
       const dx = f.x - x, dy = bodyY(f) - y;
       if (f.active && Math.abs(dx * c + dy * v) <= len / 2 + 12 && Math.abs(dy * c - dx * v) <= w / 2 + 12) hit(s, f, dmg * 1.35, 'emperor_sword');
+    }
+  });
+}
+
+/** 기문팔괘진: 납작 팔각 진법(1.4초, 초기 피해·둔화) → 8방위 연쇄 기공 폭격 */
+export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number) {
+  const R = 145 * scale, h = s.hero, d = (f: Sprite) => dist(h.x, h.y, f.x, bodyY(f));
+  // 자동: 사거리 안 가장 가까운 적 발밑, 없거나 수동이면 주인공 발밑
+  const t = s.controls.manual ? undefined : live(s).filter(f => d(f) <= 240 * scale).sort((a, b) => d(a) - d(b))[0];
+  const x0 = t ? t.x : h.x, y0 = t ? footY(t) : h.y + HERO_FOOT;
+  const g = s.add.graphics();
+  for (const [r, width, color] of [[R, 4, 0x58e8b0], [R * 0.7, 2, 0xffd966], [R * 0.3, 2, 0x58e8b0]]) {
+    g.lineStyle(width, color, 0.85).strokePoints(Array.from({ length: 8 }, (_, i) => new Phaser.Math.Vector2(Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r)), true, true);
+  }
+  // 팔괘 효: 8방위마다 짧은 3줄
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) * Math.PI / 4, c = Math.cos(a), v = Math.sin(a);
+    for (const k of [0.76, 0.81, 0.86]) g.lineStyle(2, 0xffd966, 0.8).lineBetween(c * R * k - v * R * 0.09, v * R * k + c * R * 0.09, c * R * k + v * R * 0.09, v * R * k - c * R * 0.09);
+  }
+  const seal = s.add.container(x0, y0, [g]).setDepth(DEPTH_GROUND_FX).setScale(0.3, 0.3 * GROUND_SQUASH);
+  s.tweens.add({ targets: seal, scaleX: 1, scaleY: GROUND_SQUASH, duration: 200, ease: 'Cubic.easeOut' });
+  s.tweens.add({ targets: g, rotation: Math.PI / 4, duration: 1400 });
+  s.later(1.4, () => fade(s, seal, 250));
+  for (const f of insideFoot(s, x0, y0, R)) { if (!f.getData('prop')) f.setData('chill', 2.5); hit(s, f, dmg * 0.4, 'bagua_array'); }
+
+  // 마주 보는 방위부터 번갈아, 바깥·안쪽을 섞어 폭격
+  const ORDER = [0, 4, 2, 6, 1, 5, 3, 7];
+  for (let i = 0; i < blasts; i++) s.later(0.15 + i * 0.12, () => {
+    const a = ORDER[i % 8] * Math.PI / 4, d2 = R * (i % 2 ? 0.35 : 0.75), r = 62 * scale;
+    const x = x0 + Math.cos(a) * d2, y = y0 + Math.sin(a) * d2 * GROUND_SQUASH;
+    for (const [w, color, alpha] of [[r * 0.7, 0x58e8b0, 0.6], [r * 0.3, 0xffe680, 0.95]]) {
+      const pillar = s.add.ellipse(x, y, w, r * 2.2, color, alpha).setOrigin(0.5, 0.96).setDepth(7);
+      s.tweens.add({ targets: pillar, scaleX: 0.15, alpha: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => pillar.destroy() });
+    }
+    fieldRing(s, x, y, r, 0xffe680, 3, 60);
+    scatter(s, x, y, [0x58e8b0, 0xffd966, 0xffffff], 6, r, 280);
+    sfx('thunder');
+    for (const f of insideFoot(s, x, y, r)) hit(s, f, dmg * 0.95, 'bagua_array');
+  });
+}
+
+/** 혼원벽력도: 전방 수직 내려치기 → 지면 분쇄 충격파(1~3회)·방사형 넉백 */
+export function thunderBlade(s: Battle, dmg: number, scale: number, waves: number, dir: number) {
+  s.swing(dir); sfx('palm');
+  const x = s.hero.x + Math.cos(dir) * 115 * scale, y = s.hero.y + HERO_FOOT + Math.sin(dir) * 115 * scale, R = 88 * scale;
+  streak(s, x, y - 70 * scale, Math.PI / 2, 140 * scale, [[26 * scale, 0xffa020, 0.85], [10 * scale, 0xffe880, 1]], 200);
+  for (const side of [-1, 1]) streak(s, x + side * 14 * scale, y - 45 * scale, Math.PI / 2 - side * 0.4, 80 * scale, [[5, 0xffe880, 0.9]], 140);
+  s.cameras.main.shake(110, 0.005);
+  for (let i = 0; i < waves; i++) s.later(i * 0.14, () => {
+    fieldRing(s, x, y, R, i ? 0xffa020 : 0xffe880, i ? 4 : 6, 60);
+    scatter(s, x, y, [0xffa020, 0xffe880, 0x8a6a48], 10, R, 320);
+    for (const f of insideFoot(s, x, y, R)) {
+      const a = Math.atan2(footY(f) - y, f.x - x);
+      knock(f, Math.cos(a), Math.sin(a), 0.28, 340);
+      hit(s, f, dmg * (i === 0 ? 1.0 : 0.65), 'thunder_blade');
     }
   });
 }

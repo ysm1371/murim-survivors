@@ -10,7 +10,8 @@ import { safePlay } from './anim';
 import { fx, hit } from './damage';
 import { blade, burst, ember, ghost, playVfx, px, scatter, take } from './vfx';
 import { bodyY, depthAt, DEPTH_GROUND_FX, FALL_ORIGIN_Y, flat, footY, GROUND_SQUASH, HERO_FOOT } from './ground';
-import { emperorSword, plum24Swords, sword36, taiji, tathagata } from './ultimate';
+import { baguaArray, emperorSword, plum24Swords, sword36, taiji, tathagata, thunderBlade } from './ultimate';
+import { triggerSkillBuff } from './combat/buffs';
 import { onCast } from './gear';
 import type { Owned } from './growth';
 import { hitPower, hitsOf, levelArea, mergeStats, venomRate } from './levels';
@@ -450,6 +451,40 @@ function cast(s: Battle, o: Owned): boolean {
         if (along < 0 || along > len + 12 || Math.abs(dy * c - dx * v) > w + 10) continue;
         knock(f, c, v, 0.1, 120); hit(s, f, dmg, k.id);
       }
+    } else if (k.id === 'five_tiger_blade') {
+      s.swing(dir); sfx('palm');
+      const R = range * s.stats.area, half = Phaser.Math.DegToRad(k.arc! / 2);
+      // 굵은 적동·황금 대도 참격 호
+      const g = s.add.graphics().setPosition(h.x, h.y).setDepth(6.5).setScale(0.7);
+      for (const [width, color, r] of [[14, 0xff9830, 0.82], [5, 0xffe066, 0.92]]) g.lineStyle(width, color, 0.9).beginPath().arc(0, 0, R * r, dir - half, dir + half).strokePath();
+      s.tweens.add({ targets: g, scaleX: 1, scaleY: 1, duration: 90, ease: 'Cubic.easeOut' });
+      s.tweens.add({ targets: g, alpha: 0, delay: 70, duration: 140, onComplete: () => g.destroy() });
+      for (const f of area(s, h.x, h.y, range)) {
+        const a = Math.atan2(bodyY(f) - h.y, f.x - h.x);
+        if (Math.abs(wrap(a - dir)) > half) continue;
+        knock(f, Math.cos(a), Math.sin(a), 0.24, 290); hit(s, f, dmg, k.id);
+      }
+    } else if (k.id === 'array_talisman') {
+      // 대상 발밑(수동이면 조준 방향)에 진법을 깔고 0.28초 뒤 폭격
+      const t = manual ? undefined : target!.active ? target! : nearest(s, range);
+      const x = t ? t.x : h.x + Math.cos(dir) * range * 0.65, y = t ? footY(t) : h.y + HERO_FOOT + Math.sin(dir) * range * 0.65;
+      const r = radius * s.stats.area;
+      const g = s.add.graphics().lineStyle(3, 0x58e8b0, 0.9).strokeCircle(0, 0, r).lineStyle(2, 0xffd966, 0.9).strokeCircle(0, 0, r * 0.62);
+      for (let j = 0; j < 8; j++) {
+        const a = j * Math.PI / 4;
+        g.lineBetween(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, Math.cos(a) * r, Math.sin(a) * r);
+      }
+      // 납작한 컨테이너 안의 자식만 회전 (규칙 B)
+      const seal = s.add.container(x, y, [g]).setDepth(DEPTH_GROUND_FX).setScale(0.4, 0.4 * GROUND_SQUASH);
+      s.tweens.add({ targets: seal, scaleX: 1, scaleY: GROUND_SQUASH, duration: 180, ease: 'Cubic.easeOut' });
+      s.tweens.add({ targets: g, rotation: 1.2, duration: 500 });
+      s.later(0.28, () => {
+        sfx('thunder');
+        s.tweens.add({ targets: seal, alpha: 0, duration: 220, onComplete: () => seal.destroy() });
+        ripple(s, x, y, r, 0xffe066);
+        for (let j = 0; j < 8; j++) px(s, x + Phaser.Math.Between(-r, r) * 0.6, y + Phaser.Math.Between(-r, r) * 0.6 * GROUND_SQUASH, j % 2 ? 0xffd966 : 0x8affd0, 0, -Phaser.Math.Between(30, 70), 320, 3);
+        for (const f of areaFoot(s, x, y, radius)) hit(s, f, dmg, k.id);
+      });
     } else if (k.id === 'yinyang_sword') {
       s.swing(dir); sfx('swing');
       const R = range * s.stats.area + 12, half = Phaser.Math.DegToRad(k.arc! / 2);
@@ -551,6 +586,24 @@ type Merge = typeof MERGES[number];
 function castMerge(s: Battle, m: Merge, o: Owned): boolean {
   const h = s.hero, st = mergeStats(m, o, s.mastery[m.id].hits), dmg = st.damage, id = m.id, R = (m.radius ?? 0) * st.area, range = m.range! * st.area;
   if (id === 'samjae_array' || id === 'meteor_flash' || id === 'sky_kick') return false; // 상시 공전검 / 대시 진화
+  // 버프 무공은 적이 없어도 쿨이 돌면 즉시 발동 (Lv.10 상시 유지)
+  if (id === 'cheonsal_aura' || id === 'eight_gates') {
+    triggerSkillBuff(s, id, o.level, m.cooldown);
+    const x = h.x, fy = h.y + HERO_FOOT, r = m.radius! * s.stats.area;
+    const colors = id === 'cheonsal_aura' ? [0xd81840, 0x7a1860] : [0x38f0e0, 0xe8ffff];
+    ripple(s, x, fy, r, colors[0], 420, 6);
+    s.later(0.08, () => ripple(s, x, fy, r * 0.8, colors[1], 360, 3));
+    for (let i = 0; i < 18; i++) {
+      const a = i * Math.PI / 9, c = Math.cos(a), v = Math.sin(a) * GROUND_SQUASH;
+      px(s, x + c * 18, fy + v * 18, colors[i % 2], c * r * 0.6, v * r * 0.6 - 20, 420, 3 + i % 2);
+    }
+    sfx('palm');
+    for (const f of areaFoot(s, x, fy, m.radius!)) {
+      const a = Math.atan2(footY(f) - fy, f.x - x);
+      knock(f, Math.cos(a), Math.sin(a), 0.24, 300); hit(s, f, dmg, id);
+    }
+    return true;
+  }
   const manual = s.controls.manual, target = nearest(s, range);
   if (!target && !manual) return false;
   const dir = manual ? s.controls.aim.angle() : Math.atan2(bodyY(target!) - h.y, target!.x - h.x);
@@ -590,6 +643,10 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
   } else if (id === 'emperor_sword') {
     s.swing(dir);
     emperorSword(s, dmg, st.area * s.stats.area, st.count);
+  } else if (id === 'bagua_array') {
+    baguaArray(s, dmg, st.area * s.stats.area, st.count);
+  } else if (id === 'thunder_blade') {
+    thunderBlade(s, dmg, st.area * s.stats.area, st.count, dir);
   } else if (id === 'merge_36_swords') {
     sword36(s, dmg, st.area * s.stats.area, ([36, 39, 42, 44, 46, 48, 51, 54, 58, 62][o.level - 1] ?? 62) + s.mastery[id].hits * 6 + (o.extra ?? 0) * 2);
   } else if (id === 'flame_aura') {

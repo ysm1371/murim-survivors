@@ -230,5 +230,53 @@
   "name": "자하심법",
   "act": false,
   "value": 0.05
+ },
+ {
+  "id": "array_talisman",
+  "sect": "제갈세가",
+  "category": "광역",
+  "brief": "적 발밑 진법 전개 · 지연 기공 폭격",
+  "name": "진법부",
+  "act": true,
+  "damage": 18,
+  "cooldown": 2.1,
+  "range": 220,
+  "radius": 58
+ },
+ {
+  "id": "five_tiger_blade",
+  "sect": "하북팽가",
+  "category": "참격",
+  "brief": "묵직한 전방 대도 강타 · 강한 넉백",
+  "name": "오호단문도",
+  "act": true,
+  "damage": 22,
+  "cooldown": 1.95,
+  "range": 76,
+  "arc": 110
+ },
+ {
+  "id": "ganggi_mind",
+  "sect": "하북팽가",
+  "brief": "보스 방어무시 · 무공 넉백 강화",
+  "name": "강기심결",
+  "act": false,
+  "value": 0.05
+ },
+ {
+  "id": "burst_body",
+  "sect": "사패련",
+  "brief": "치명 피해 · 모든 피해 증가",
+  "name": "폭기연신",
+  "act": false,
+  "value": 0.09
+ },
+ {
+  "id": "open_gates",
+  "sect": "개방",
+  "brief": "치명타 확률 · 이동 속도 증가",
+  "name": "분신개문",
+  "act": false,
+  "value": 0.028
  }
 ]
