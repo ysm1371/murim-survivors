@@ -3,11 +3,14 @@ import META from '../data/meta.json';
 import SKILLS from '../data/skills.json';
 import D from '../data/game.json';
 import W from '../data/waves.json';
+import { load } from './save';
 
 const passed = (list: number[], realm: number) => list.filter(r => realm >= r).length;
 /** 경지 보너스: 보유 스킬 레벨 +N */
 export const realmPlus = (realm: number) => passed(META.unlock.plus, realm);
-export const maxOf = (id: string) => SKILLS.some(k => k.id === id && !k.act) ? D.growth.passiveMaxLevel : D.growth.maxLevel;
+/** 공격 무공(기초·합성) 만렙: 기본 + 경지 해방 */
+export const activeMaxLevel = (realm = load().realm) => D.growth.maxLevel + passed(META.unlock.maxUp, realm);
+export const maxOf = (id: string, realm = load().realm) => SKILLS.some(k => k.id === id && !k.act) ? D.growth.passiveMaxLevel : activeMaxLevel(realm);
 export const mergeLevelOf = (realm = 1) => Math.max(3, D.growth.mergeLevel - passed(META.unlock.mergeDown, realm));
 /** "Lv.4/9 (기본2+경지2)" */
 export const lvText = (id: string, level: number, plus: number) => `Lv.${level}/${maxOf(id)}${plus ? ` (기본${level - plus}+경지${plus})` : ''}`;
@@ -24,8 +27,8 @@ export const passivePower = (o: { level: number; power: number }) => at(L.passiv
 const softCd = (v: number) => 1 - (1 - v) * 0.35;
 export const levelCd = (level: number) => softCd(at(L.cd, level));
 export const levelArea = (level: number) => at(L.area, level);
-/** 만천화우 중독 초당 배율: Lv.1 65% → Lv.8 150% */
-export const venomRate = (level: number) => 0.65 + 0.85 * Math.min(7, level - 1) / 7;
+/** 만천화우 중독 초당 배율: Lv.1 65% → Lv.8 150%, Lv.10 약 174% */
+export const venomRate = (level: number) => 0.65 + 0.85 * Math.min(9, level - 1) / 7;
 /** 합성 무공 위력: 재료 평균 레벨 + 재료의 희귀도 보너스 평균 */
 export const mergePower = (mats: { level: number; power: number }[]) => {
   const n = mats.length || 1, level = mats.reduce((a, o) => a + o.level, 0) / n;

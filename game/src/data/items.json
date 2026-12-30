@@ -1,8 +1,8 @@
 {
   "elixirs": [
-    {"id":"snow_ginseng","name":"천년설삼","price":2000,"neigong":100,"reinc":0},
-    {"id":"fleeceflower","name":"만년하수오","price":8000,"neigong":400,"reinc":1},
-    {"id":"daehwandan","name":"대환단","price":25000,"neigong":1000,"reinc":2}
+    {"id":"snow_ginseng","name":"천년설삼","price":2000,"neigong":120,"reinc":0},
+    {"id":"fleeceflower","name":"만년하수오","price":8000,"neigong":480,"reinc":1},
+    {"id":"daehwandan","name":"대환단","price":25000,"neigong":1200,"reinc":2}
   ],
  "honwondan": {"price": 600, "max": 3, "heal": 0.55, "invuln": 2.5, "radius": 180},
  "grades": [

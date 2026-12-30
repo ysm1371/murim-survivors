@@ -558,7 +558,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
   } else if (id === 'merge_taiji_sword') {
     taiji(s, dmg, st.area * s.stats.area, st.count);
   } else if (id === 'merge_36_swords') {
-    sword36(s, dmg, st.area * s.stats.area, ([36, 39, 42, 44, 46, 48, 51, 54][o.level - 1] ?? 54) + s.mastery[id].hits * 6 + (o.extra ?? 0) * 2);
+    sword36(s, dmg, st.area * s.stats.area, ([36, 39, 42, 44, 46, 48, 51, 54, 58, 62][o.level - 1] ?? 62) + s.mastery[id].hits * 6 + (o.extra ?? 0) * 2);
   } else if (id === 'flame_aura') {
     const list = Phaser.Utils.Array.Shuffle(targets(s).filter(f => s.cameras.main.worldView.contains(f.x, f.y))).slice(0, st.count);
     sfx('fire_blast');
