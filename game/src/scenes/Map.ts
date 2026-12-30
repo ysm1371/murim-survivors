@@ -20,7 +20,7 @@ export default class WorldMap extends Menu {
       art.setTint(sura ? 0xaa5555 : open ? 0xaaaaaa : 0x444450);
       if (sura) {
         this.add.rectangle(x, y, cw - 2, ch - 2, 0x5a0008, 0.18).setStrokeStyle(3, 0xe03232);
-        this.label(x, y + (wide ? 12 : 6), '☠ 수라 · 5분 보스 · 은자+80%', 12, '#ff6666').setStroke('#000', 4);
+        this.label(x, y + (wide ? 12 : 6), '☠ 수라 · 7분 보스 · 은자+80%', 12, '#ff6666').setStroke('#000', 4);
       }
       this.label(x, y - ch / 2 + 22, `${i + 1}지역 ${st.name}${cleared.includes(st.id) ? ' [정복]' : ''}`, 15, open ? '#fff' : '#9999a8').setStroke('#000', 4);
       this.label(x, y - (wide ? 18 : 16), st.info, 12, open ? '#eee' : '#8a8a96').setStroke('#000', 3);

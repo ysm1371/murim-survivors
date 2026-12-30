@@ -90,7 +90,7 @@ export default class Battle extends Phaser.Scene {
       return;
     }
     mode.sura = !!data.sura && !data.training;
-    W.bossAt = mode.sura ? 300 : BASE_BOSS[0]; W.endless.bossEvery = mode.sura ? 180 : BASE_BOSS[1];
+    W.bossAt = mode.sura ? 420 : BASE_BOSS[0]; W.endless.bossEvery = mode.sura ? 180 : BASE_BOSS[1];
     if (mode.sura) {
       const el = document.body.appendChild(document.createElement('div'));
       el.style.cssText = 'position:fixed;inset:0;z-index:4;pointer-events:none;box-shadow:inset 0 0 60px #7a001044';
@@ -214,12 +214,12 @@ export default class Battle extends Phaser.Scene {
   frostAdd = 0; frostAt = 0;
   /** 현빙심결: 최대 체력 보너스를 현재 레벨에 맞춤 */
   syncFrost() { syncFrost(this); }
-  hurt(amount: number, pierce = 0): boolean {
+  hurt(amount: number, pierce = 0, cap?: number): boolean {
     frostGuard(this);
     // 대시 무적(invuln)과 점프 체공(air)
     if (this.god || this.invuln > 0 || this.air > 0 || this.over || this.choosing) return false;
     sfx('hurt');
-    this.hp -= Math.min(this.stats.hp * hitCap(this.time_), amount * (1 - Math.min(D.player.maxDR, this.passive('iron_shirt')) * (1 - pierce)));
+    this.hp -= Math.min(this.stats.hp * (cap ?? hitCap(this.time_)), amount * (1 - Math.min(D.player.maxDR, this.passive('iron_shirt')) * (1 - pierce)));
     this.invuln = D.player.invuln; this.hurtT = 0.25; this.blink = D.player.invuln;
     this.cameras.main.shake(80, 0.006);
     onHurt(this);

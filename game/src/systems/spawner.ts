@@ -87,7 +87,7 @@ const between = ([a, b]: number[]) => a + Math.random() * (b - a);
 
 /** 정규 전투는 2:30 · 5:30 · 8:00(±20초). endlessFrom을 주면 무한 생존용 2~3분 간격 */
 export function newRaid(endlessFrom?: number): Raid {
-  const times = endlessFrom === undefined ? (mode.sura ? [90, 180, 270] : R.times).map(t => t + between([-R.jitter, R.jitter])) : [];
+  const times = endlessFrom === undefined ? (mode.sura ? [120, 240, 360] : R.times).map(t => t + between([-R.jitter, R.jitter])) : [];
   const next = endlessFrom === undefined ? times.shift()! : endlessFrom + (mode.sura ? 90 : between(R.endlessEvery));
   return { times, next, warned: false, kind: 'ring', side: 'left', until: 0, acc: 0, ringAt: 0, count: 0 };
 }

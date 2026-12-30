@@ -35,11 +35,16 @@ export interface BossCfg {
   frost?: { wolves: number; guards: number; radius: number; count: number; speed: number; damage: number; chill: number };
 }
 const stageOf = (stage: string) => STAGES.find(x => x.id === stage)!;
-/** 지역별 패턴 속도(tempo)를 반영한 보스 설정 */
-export function bossOf(stage: string): BossCfg {
+/** 지역별 패턴 속도(tempo)를 반영한 보스 설정. first(첫 보스)는 패턴 범위 +20% (도넛 안전지대 inner는 유지) */
+export function bossOf(stage: string, first = false): BossCfg {
   const B = (E.bosses as Record<string, BossCfg>)[stage], k = stageOf(stage).boss.tempo;
-  const X = E.bossScale;
-  return { ...B, telegraph: B.telegraph / k, interval: B.interval / k * X.interval * (mode.sura ? X.suraInterval : 1), ring: B.ring && { ...B.ring, speed: B.ring.speed * k }, dash: B.dash && { ...B.dash, time: B.dash.time / k } };
+  const X = E.bossScale, s = first ? 1.2 : 1;
+  const line = <T extends { length: number; width: number }>(p?: T) => p && { ...p, length: p.length * s, width: p.width * s };
+  const round = <T extends { radius: number }>(p?: T) => p && { ...p, radius: p.radius * s };
+  const dash = line(B.dash);
+  return { ...B, telegraph: B.telegraph / k, interval: B.interval / k * X.interval * (mode.sura ? X.suraInterval : 1), ring: B.ring && { ...B.ring, speed: B.ring.speed * k }, dash: dash && { ...dash, time: dash.time / k },
+    leap: round(B.leap), fan: round(B.fan), chase: round(B.chase), cross: line(B.cross), spears: line(B.spears),
+    donut: B.donut && { ...B.donut, outer: B.donut.outer * s } };
 }
 const clamp = (v: number) => Phaser.Math.Clamp(v, 40, D.map - 40);
 
@@ -70,12 +75,13 @@ function summonMob(s: Battle, b: Sprite, type: EnemyType, x: number, y: number) 
 
 /** tier 0: 10분 보스, 1 이상: 무한 생존의 강화 보스 */
 export function spawnBoss(s: Battle, tier = 0) {
-  const B = bossOf(s.stage), E = W.endless.boss, base = difficulty(s.time_, false);
+  const first = tier === 0;
+  const B = bossOf(s.stage, first), E = W.endless.boss, base = difficulty(s.time_, false);
   const st = stageOf(s.stage);
   const X = Exx.bossScale;
   // base.atk에는 수라 1.8배가 들어 있어 제거한 뒤 보스 배율을 적용
   const hp = B.hp * st.boss.hp * X.hp * (mode.sura ? X.suraHp : 1) * (1 + E.hp * tier) * Math.pow(X.endlessHp, tier),
-    atk = base.atk / (mode.sura ? 1.8 : 1) * st.boss.atk * X.atk * (mode.sura ? X.suraAtk : 1) * (1 + E.atk * tier) * Math.pow(X.endlessAtk, tier), spd = base.speed * st.speedMult * Math.min(E.speedMax, 1 + E.speed * tier);
+    atk = base.atk / (mode.sura ? 1.8 : 1) * st.boss.atk * X.atk * (mode.sura ? X.suraAtk : 1) * (1 + E.atk * tier) * Math.pow(X.endlessAtk, tier) * (first ? 1.45 : 1), spd = base.speed * st.speedMult * Math.min(E.speedMax, 1 + E.speed * tier);
   // 보스 전용 받는 피해 감소 (수라는 추가, 상한 적용)
   const def = Math.min(X.defCap ?? 0.75, (B.def ?? 0) + (mode.sura ? (X.suraDef ?? 0.08) : 0));
   const name = tier ? `강화 · ${B.name}` : B.name;
@@ -127,7 +133,9 @@ function mark(s: Battle, m: Partial<Mark> & { x: number; y: number; r: number })
 }
 
 /** 점프 중에는 지상 공격을 피함 */
-function strike(s: Battle, inside: boolean, damage: number) { if (inside && s.air <= 0) s.hurt(damage * (s.boss?.getData('atk') ?? 1)); }
+function strike(s: Battle, inside: boolean, damage: number) { if (inside && s.air <= 0) bossHurt(s, damage * (s.boss?.getData('atk') ?? 1)); }
+/** 첫 보스의 타격은 방어 35% 관통 + 피격 상한 33% */
+function bossHurt(s: Battle, amount: number) { return s.boss?.getData('tier') === 0 ? s.hurt(amount, 0.35, 0.33) : s.hurt(amount); }
 
 function inLine(hx: number, hy: number, x: number, y: number, a: number, length: number, width: number) {
   const dx = hx - x, dy = hy - y, along = dx * Math.cos(a) + dy * Math.sin(a);
@@ -143,7 +151,7 @@ export function updateBoss(s: Battle, dt: number) {
   for (const m of [...s.marks]) if ((m.t -= dt) <= 0) s.marks.splice(s.marks.indexOf(m), 1);
   const b = s.boss;
   if (!b?.active) return;
-  const B = bossOf(s.stage), d = b.data.values;
+  const d = b.data.values, B = bossOf(s.stage, d.tier === 0);
   // seq: 발악이 진행 중인 패턴을 끊으면 이미 예약된 후속타를 버림
   const later = (fn: () => void) => { const seq = d.seq; s.later(B.telegraph, () => { if (b.active && d.seq === seq) fn(); }); };
   // 혈전 마장 발악: 체력 25% 이하에서 보스당 한 번 (일반·수라 공통)
@@ -384,14 +392,15 @@ function bloodDesperation(s: Battle, b: Sprite, B: BossCfg) {
   d.desperation = true; d.seq = 1; d.move = null; d.casting = true; d.damage = B.damage * d.atk; d.hold = { x: b.x, y: b.y };
   s.marks = s.marks.filter(m => !m.own);
   pose(b, 7);
+  const seaR = d.tier === 0 ? SEA.radius * 1.2 : SEA.radius;
   b.setData('bannerTill', s.time_ + SEA.wait + 0.6);
   // 예고 그래픽은 HERO_FOOT만큼 내려 그려지므로 미리 빼 둠
-  mark(s, { x, y: y - HERO_FOOT, r: SEA.radius, t: SEA.wait, max: SEA.wait, flat: true });
+  mark(s, { x, y: y - HERO_FOOT, r: seaR, t: SEA.wait, max: SEA.wait, flat: true });
   sfx('boss'); sfx('blizzard'); s.cameras.main.shake(SEA.wait * 1000, 0.006);
   for (let i = 0; i < 11; i++) s.later(i * 0.08, () => {
     if (!b.active) return;
     for (let j = 0; j < 5; j++) {
-      const a = Math.random() * Math.PI * 2, r = SEA.radius * Phaser.Math.FloatBetween(0.85, 1.2);
+      const a = Math.random() * Math.PI * 2, r = seaR * Phaser.Math.FloatBetween(0.85, 1.2);
       const o = take(s, 'px', () => s.add.rectangle(x + Math.cos(a) * r, y + Math.sin(a) * r * GROUND_SQUASH, 4, 4, BLOOD[j % 3]).setDepth(6.3).setAlpha(0.5));
       if (o) s.tweens.add({ targets: o, x: b.x, y: b.y, alpha: 1, duration: 320, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
     }
@@ -400,11 +409,11 @@ function bloodDesperation(s: Battle, b: Sprite, B: BossCfg) {
     if (!b.active) return;
     d.hold = null; d.casting = false; d.poseT = 0.4; d.next = B.interval;
     burst(s, 'dark-explosion', x, y, { scale: 1.8, tint: 0xff2838, from: 6, speed: 1.3 });
-    burst(s, 'fire-ring', x, y, { flat: true, scale: SEA.radius * 2 / 188, tint: 0xc01428, from: 9, speed: 1.6 });
-    ring(s, x, y, SEA.radius, 0xb8142a, 12, 0.3); ring(s, x, y, SEA.radius, 0xff9090, 4, 0.2);
-    scatter(s, x, y, BLOOD, 40, SEA.radius, 560);
+    burst(s, 'fire-ring', x, y, { flat: true, scale: seaR * 2 / 188, tint: 0xc01428, from: 9, speed: 1.6 });
+    ring(s, x, y, seaR, 0xb8142a, 12, 0.3); ring(s, x, y, seaR, 0xff9090, 4, 0.2);
+    scatter(s, x, y, BLOOD, 40, seaR, 560);
     sfx('fire_blast'); sfx('blood_slash'); s.cameras.main.shake(500, 0.012);
-    strike(s, Math.hypot(s.hero.x - x, (s.hero.y + HERO_FOOT - y) / GROUND_SQUASH) <= SEA.radius, B.damage * SEA.mult);
+    strike(s, Math.hypot(s.hero.x - x, (s.hero.y + HERO_FOOT - y) / GROUND_SQUASH) <= seaR, B.damage * SEA.mult);
     volley(s, b, SEA.bullets, B.ring!.speed, B.ring!.damage * d.atk, true);
   });
 }
@@ -461,7 +470,7 @@ function icePattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later: (f
   const hx = () => s.hero.x, hy = () => s.hero.y + HERO_FOOT;
   const dist = (cx: number, cy: number) => Math.hypot(hx() - cx, (hy() - cy) / GROUND_SQUASH);
   const hurt = (inside: boolean, damage: number, chill = 0) => {
-    if (inside && s.air <= 0 && s.hurt(damage * d.atk) && chill) addChill(s, chill);
+    if (inside && s.air <= 0 && bossHurt(s, damage * d.atk) && chill) addChill(s, chill);
   };
   const act = () => { safePlay(b, 'boss_ice_atk'); sfx('ice_cast'); };
   act();

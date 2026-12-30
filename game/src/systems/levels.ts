@@ -47,16 +47,16 @@ export function mergeStats(m: { damage: number; count: number; per?: number; per
 
 const ease = (r: number[], t: number) => r[0] + (r[1] - r[0]) * Math.min(1, Math.max(0, t / W.hard.ramp));
 export const mode = { sura: false };
-/** 우물 회복 비율: 일반 10분·수라 5분부터 분당 +1.5%p·+2%p, 최대 45% */
-export const wellHeal = (t: number) => Math.min(0.45, D.well.heal + Math.max(0, t / 60 - (mode.sura ? 5 : 10)) * (mode.sura ? 0.02 : 0.015));
-/** 한 번에 받는 피해 상한(최대 체력 비율): 종결 전 25%(최소 4대), 일반 22분·수라 15분 이후 34%(최소 3대) */
-export const hitCap = (t: number) => t >= (mode.sura ? 900 : 1320) ? 0.34 : 0.25;
+/** 우물 회복 비율: 일반 10분·수라 7분부터 분당 +1.5%p·+2%p, 최대 45% */
+export const wellHeal = (t: number) => Math.min(0.45, D.well.heal + Math.max(0, t / 60 - (mode.sura ? 7 : 10)) * (mode.sura ? 0.02 : 0.015));
+/** 한 번에 받는 피해 상한(최대 체력 비율): 종결 전 25%(최소 4대), 일반 22분·수라 17분 이후 34%(최소 3대) */
+export const hitCap = (t: number) => t >= (mode.sura ? 1020 : 1320) ? 0.34 : 0.25;
 export const maxLv = () => mode.sura ? 85 : 90;
 /** 시간·무한 생존에 따른 적 배율. 10분 이후에는 매 분 단계가 오름 */
 export function difficulty(t: number, endless: boolean) {
   const E = W.endless, n = endless ? Math.floor(Math.max(0, t - W.bossAt) / 60) + 1 : 0;
   const x = (m: number) => mode.sura ? m : 1;
-  // 종결 구간: 일반 22분 · 수라 15분부터 공격력이 급등해 판이 끝남
+  // 종결 구간: 일반 22분 · 수라 17분부터 공격력이 급등해 판이 끝남
   const over = endless ? Math.max(0, n - (mode.sura ? 10 : 12)) : 0;
   const wall = over ? 2.5 * Math.pow(1.3, over - 1) : 1;
   return {

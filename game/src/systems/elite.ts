@@ -6,13 +6,13 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, Math
 
 /** [녹색, 붉은색, 흑마기] 등장 확률 */
 export function eliteOdds(t: number, endless: boolean, sura: boolean): [number, number, number] {
-  const green = sura ? (t < 30 ? 0 : lerp(0.12, 0.25, (t - 30) / 270)) : t < 150 ? 0 : lerp(0.03, 0.12, (t - 150) / 450);
-  const red = sura ? (t < 150 ? 0 : lerp(0.06, 0.12, (t - 150) / 150)) : t < 480 ? 0 : 0.03;
+  const green = sura ? (t < 30 ? 0 : lerp(0.12, 0.25, (t - 30) / 390)) : t < 150 ? 0 : lerp(0.03, 0.12, (t - 150) / 450);
+  const red = sura ? (t < 210 ? 0 : lerp(0.06, 0.12, (t - 210) / 210)) : t < 480 ? 0 : 0.03;
   if (!endless) return [green, red, 0];
   // 흑마기: 무한 모드 후반 전용. 늘어난 만큼 붉은색에서 차감
-  const from = sura ? 540 : 900, to = sura ? 900 : 1320;
+  const from = sura ? 660 : 900, to = sura ? 1020 : 1320;
   const black = t < from ? 0 : lerp(sura ? 0.08 : 0.05, sura ? 0.35 : 0.3, (t - from) / (to - from));
-  const start = W.bossAt, mid = sura ? 600 : 960, late = sura ? 900 : 1320;
+  const start = W.bossAt, mid = sura ? 720 : 960, late = sura ? 1020 : 1320;
   if (t < mid) { const k = (t - start) / (mid - start); return [lerp(green, 0.45, k), Math.max(0, lerp(red, 0.4, k) - black), black]; }
   const k = (t - mid) / (late - mid);
   return [lerp(0.45, 0.03, k), Math.max(0, lerp(0.4, 0.95, k) - black), black];
