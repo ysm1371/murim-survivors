@@ -14,7 +14,8 @@ import { lvText, hitPower, hitsOf, totalPower, venomRate } from '../systems/leve
 
 /** 선택창이 열린 직후 카드·다시 뽑기 입력을 잠그는 시간(ms) */
 const LOCK = 450;
-import { applyChoice, describe, mergeNumbers, rollChoices, rollReplacement, nameOf, type Choice } from '../systems/growth';
+import { applyChoice, describe, mergeNumbers, rollChoices, rollReplacement, nameOf, type Choice,
+  canDeleteOwned, deleteOwned, equipReserve, hasReserve, recipesOf, rollReserveCandidates, sanitizeChoices } from '../systems/growth';
 import { isAnyModalOpen } from '../systems/modal';
 import { toast } from '../systems/toast';
 
@@ -22,12 +23,16 @@ import { toast } from '../systems/toast';
 export default class UI extends Phaser.Scene {
   s!: Battle; modal?: Phaser.GameObjects.Container; choices?: Choice[]; refresh!: () => void; release!: () => void;
   banMode = false;
+  manageTab: 'ban' | 'del' | 'res' = 'ban';
+  /** 레벨업 창 1회 동안의 예비 칸 후보 (다시 열어 공짜로 새로 뽑기 방지) */
+  reservePool?: Choice[];
   unlockAt = 0; private lock?: { picks: Phaser.GameObjects.Container; bar: Phaser.GameObjects.Rectangle };
   constructor() { super('ui'); }
 
   create() {
     this.s = this.scene.get('battle') as Battle;
     this.modal = undefined; this.choices = undefined; this.banMode = false;
+    this.manageTab = 'ban'; this.reservePool = undefined;
     // UI 카메라: 캔버스 배율 × 사용자 UI 크기
     const fit = () => {
       const a = safeArea(this.scale), k = settings.uiScale;
@@ -110,9 +115,10 @@ export default class UI extends Phaser.Scene {
     let y = 44;
     const isP = (id: string) => SKILLS.some(x => x.id === id && !x.act);
     let group = '';
-    for (const o of [...this.s.owned].sort((a, b) => +isP(a.id) - +isP(b.id))) {
-      const g = isP(o.id) ? '[심법 4칸]' : '[무공 5칸]';
-      if (g !== group) { group = g; line(y, g, isP(o.id) ? '#8fd8c8' : '#ffe28a'); y += 20; }
+    const rank = (o: { id: string; reserve?: boolean }) => o.reserve ? 2 : +isP(o.id);
+    for (const o of [...this.s.owned].sort((a, b) => rank(a) - rank(b))) {
+      const g = ['[무공 5칸]', '[심법 4칸]', '[합성 예비 1칸 (미발동)]'][rank(o)];
+      if (g !== group) { group = g; line(y, g, ['#ffe28a', '#8fd8c8', '#c98bff'][rank(o)]); y += 20; }
       const m = MERGES.find(m => m.id === o.id), sk = SKILLS.find(x => x.id === o.id);
       // 누적 위력을 등급 색으로 표시
       const color = m ? '#ff9f43' : totalPower(o) >= 5 ? '#ffd35a' : totalPower(o) >= 3.5 ? '#c98bff' : totalPower(o) >= 2 ? '#6fb8ff' : '#dddddd';
@@ -167,8 +173,7 @@ export default class UI extends Phaser.Scene {
     const titleH = wide ? 42 : 40, cost = s.runBanCount + 1;
     const canBan = s.scrolls >= cost && this.choices!.some(x => x.kind === 'skill');
     if (!canBan) this.banMode = false;
-    const hasBans = s.runBanned.size > 0;
-    const rerollH = s.rerolls > 0 || canBan || hasBans ? 48 : 0;
+    const rerollH = 48;
     const cw = wide ? Math.min(200, Math.floor((w - 16 - gap * (n - 1)) / n)) : Math.min(320, w - 20);
     const maxH = wide ? h - titleH - rerollH - 16 : Math.floor((h - titleH - rerollH - 24 - gap * (n - 1)) / n);
     // 1) 카드 내용을 먼저 만들어 높이를 재고, 넘치면 글자를 줄여 다시 만듦
@@ -207,7 +212,7 @@ export default class UI extends Phaser.Scene {
         }
         if (short) { toast('비급이 부족합니다'); return; }
         applyChoice(s, choice);
-        s.pending--; this.close(); this.choices = undefined;
+        s.pending--; this.close(); this.choices = undefined; this.reservePool = undefined;
         if (s.pending <= 0) s.setPaused(false);
       });
       const { box, height } = bodies[i];
@@ -215,51 +220,135 @@ export default class UI extends Phaser.Scene {
       card.setName('card');
       if (this.banMode ? !bannable : short) for (const o of [card, edge, box]) o.setAlpha(0.35);
     });
-    if (rerollH) {
-      const y = top + total - 22;
-      const button = (x: number, label: string, on: boolean, fn: () => void, tint = 0xffffff) => {
-        const b = skin(x, y, hasBans ? 98 : 150, 40).setTint(tint);
-        const t = this.add.text(x, y, label, { fontFamily: FONT, resolution: view.res, fontSize: hasBans ? '12px' : '14px', color: '#fff' }).setOrigin(0.5);
-        picks.add(t);
-        if (on) this.tap(b, fn); else { b.setAlpha(0.4); t.setAlpha(0.4); }
-      };
-      button(w / 2 - (hasBans ? 104 : 79), `다시 뽑기 (${s.rerolls})`, s.rerolls > 0, () => { s.rerolls--; this.banMode = false; this.choices = rollChoices(s); this.render(); });
-      button(w / 2 + (hasBans ? 0 : 79), `비급 밴 (${cost}개)`, canBan, () => { this.banMode = !this.banMode; this.render(); }, this.banMode ? 0xff8080 : 0xffffff);
-      if (hasBans) button(w / 2 + 104, `금지 목록 (${s.runBanned.size})`, true, () => this.showRunBans(w, h));
-    }
+    const barY = top + total - 22;
+    const button = (x: number, label: string, on: boolean, fn: () => void, tint = 0xffffff) => {
+      const b = skin(x, barY, 98, 40).setTint(tint);
+      const t = this.add.text(x, barY, label, { fontFamily: FONT, resolution: view.res, fontSize: '12px', color: '#fff' }).setOrigin(0.5);
+      picks.add(t);
+      if (on) this.tap(b, fn); else { b.setAlpha(0.4); t.setAlpha(0.4); }
+    };
+    button(w / 2 - 104, `다시 뽑기 (${s.rerolls})`, s.rerolls > 0, () => { s.rerolls--; this.banMode = false; this.reservePool = undefined; this.choices = rollChoices(s); this.render(); });
+    button(w / 2, `비급 밴 (${cost}개)`, canBan, () => { this.banMode = !this.banMode; this.render(); }, this.banMode ? 0xff8080 : 0xffffff);
+    const cnt = s.runBanned.size + (hasReserve(s) ? 1 : 0);
+    button(w / 2 + 104, cnt ? `비급 관리 (${cnt})` : '비급 관리', true, () => this.showScrollManager(w, h));
     c.add(picks.setAlpha(0.45));
     this.unlockAt = performance.now() + LOCK;
     this.lock = { picks, bar };
   }
 
-  /** 레벨업 창 위: 이번 판 비급 금지 목록과 해제 (서가 영구 밴은 제외) */
-  private showRunBans(w: number, h: number) {
-    const s = this.s, ids = [...s.runBanned];
+  /** 레벨업 창 위: 비급 관리 3탭 (금지 목록·보유 삭제·예비 칸). 서가 영구 밴은 제외 */
+  private showScrollManager(w: number, h: number) {
+    const s = this.s, pw = Math.min(324, w - 16), ph = 320;
     const box = this.add.container(0, 0), panel = this.add.container(w / 2, h / 2);
-    const pw = Math.min(310, w - 16), ph = 100 + ids.length * 40;
-    const text = (x: number, y: number, t: string, px: number, color = '#ffffff') =>
-      this.add.text(x, y, t, { fontFamily: FONT, resolution: view.res, fontSize: `${px}px`, color }).setOrigin(0.5);
-    const button = (x: number, y: number, bw: number, label: string, fn: () => void) => {
-      const b = this.add.nineslice(x, y, 'ui_button', 0, bw * 2, 64, 20, 20, 20, 20).setScale(0.5);
-      this.tap(b, fn);
-      panel.add([b, text(x, y, label, 12)]);
+    const text = (x: number, y: number, t: string, px: number, color = '#ffffff') => {
+      const o = this.add.text(x, y, t, { fontFamily: FONT, resolution: view.res, fontSize: `${px}px`, color, align: 'center' }).setOrigin(0.5);
+      panel.add(o); return o;
     };
-    panel.add([this.add.rectangle(0, 0, pw, ph, 0x171a1f).setStrokeStyle(2, 0xc9a45c),
-      text(0, -ph / 2 + 22, `이번 판 비급 금지 목록 (보유 비급 ${s.scrolls})`, 13, '#ffe28a')]);
-    ids.forEach((id, i) => {
-      const y = -ph / 2 + 60 + i * 40;
-      panel.add([this.add.image(-pw / 2 + 24, y, id).setDisplaySize(22, 22),
-        text(-pw / 2 + 42, y, nameOf(id), 12).setOrigin(0, 0.5)]);
-      button(pw / 2 - 54, y, 90, '해제 (1개)', () => {
-        if (s.scrolls < 1) { toast('비급이 부족합니다'); return; }
-        this.confirm(`「${nameOf(id)}」 금지를 비급 1개로 해제할까요?`, '해제', () => {
-          s.scrolls -= 1; s.scrollsUsed += 1; s.runBanned.delete(id); this.render();
-        }, w, h);
+    const fitText = (o: Phaser.GameObjects.Text, max: number) => o.setScale(Math.min(1, max / o.width));
+    const icon = (x: number, y: number, id: string, size: number) => panel.add(this.add.image(x, y, id, 0).setDisplaySize(size, size));
+    const button = (x: number, y: number, bw: number, label: string, fn: () => void, on = true, tint = 0xffffff) => {
+      const b = this.add.nineslice(x, y, 'ui_button', 0, bw * 2, 56, 20, 20, 20, 20).setScale(0.5).setTint(tint);
+      panel.add(b);
+      const t = text(x, y, label, 11);
+      if (on) this.tap(b, fn); else { b.setAlpha(0.4); t.setAlpha(0.4); }
+    };
+    /** 합성 안내를 색별 조각으로 줄바꿈하며 배치 */
+    const recipes = (x: number, y: number, id: string, max: number, centered = false) => {
+      const rows: Phaser.GameObjects.Text[][] = [[]];
+      let used = 0;
+      for (const r of recipesOf(s, id)) {
+        const p = text(0, 0, r.text, 10, r.color).setOrigin(0, 0.5);
+        if (used && used + 6 + p.width > max) { rows.push([]); used = 0; }
+        rows[rows.length - 1].push(p); used += (used ? 6 : 0) + p.width;
+      }
+      rows.forEach((row, i) => {
+        let px = centered ? x - (row.reduce((sum, p) => sum + p.width + 6, -6)) / 2 : x;
+        for (const p of row) { p.setPosition(px, y + i * 13); px += p.width + 6; }
       });
-    });
-    button(0, ph / 2 - 26, 120, '닫기', () => box.destroy());
-    // 목록이 길면 패널만 줄여 닫기 버튼이 잘리지 않게 함
-    panel.setScale(Math.min(1, (h - 16) / ph));
+    };
+    const redraw = () => { this.render(); this.showScrollManager(w, h); };
+    const remove = (id: string) => {
+      const reserve = !!s.owned.find(o => o.id === id)?.reserve;
+      if (!deleteOwned(s, id)) return;
+      let choices = sanitizeChoices(s, this.choices!);
+      // 예비 칸 강화 카드가 남으면 가득 찬 일반 칸에 새로 들어갈 수 있어 교체
+      if (reserve) choices = choices.map(c => c.kind === 'skill' && c.id === id ? rollReplacement(s, new Set(choices.map(x => x.id))) : c);
+      this.choices = choices; this.reservePool = undefined;
+      redraw();
+    };
+    const askRemove = (id: string) => this.confirm(`「${nameOf(id)}」을(를) 비급 1개로 삭제할까요?\n(삭제된 무공은 이후 다시 등장합니다)`, '삭제', () => remove(id), w, h);
+
+    panel.add(this.add.rectangle(0, 0, pw, ph, 0x171a1f).setStrokeStyle(2, 0xc9a45c));
+    text(0, -142, `비급 관리  (보유 비급 ${s.scrolls})`, 14, '#ffe28a');
+    const tabs = [['ban', `금지 (${s.runBanned.size})`], ['del', '보유 삭제'], ['res', '예비 칸']] as const;
+    const tw = (pw - 24) / 3;
+    tabs.forEach(([id, label], i) => button((i - 1) * (tw + 4), -113, tw, label, () => {
+      this.manageTab = id; box.destroy(); this.showScrollManager(w, h);
+    }, true, this.manageTab === id ? 0xffd9a0 : 0xffffff));
+
+    if (this.manageTab === 'ban') {
+      const ids = [...s.runBanned], step = Math.min(40, 204 / Math.max(1, ids.length));
+      if (!ids.length) text(0, 0, '이번 판 금지한 무공이 없습니다', 12, '#bbbbbb');
+      ids.forEach((id, i) => {
+        const y = -90 + step * (i + 0.5);
+        icon(-pw / 2 + 24, y, id, 20);
+        fitText(text(-pw / 2 + 42, y, nameOf(id), 12).setOrigin(0, 0.5), pw - 144);
+        button(pw / 2 - 52, y, 86, '해제 (1개)', () => {
+          if (s.scrolls < 1) { toast('비급이 부족합니다'); return; }
+          this.confirm(`「${nameOf(id)}」 금지를 비급 1개로 해제할까요?`, '해제', () => {
+            s.scrolls -= 1; s.scrollsUsed += 1; s.runBanned.delete(id); redraw();
+          }, w, h);
+        });
+      });
+    } else if (this.manageTab === 'del') {
+      const isP = (id: string) => SKILLS.some(x => x.id === id && !x.act);
+      const rank = (o: { id: string; reserve?: boolean }) => o.reserve ? 2 : +isP(o.id);
+      const cw = (pw - 16) / 2;
+      [...s.owned].sort((a, b) => rank(a) - rank(b)).forEach((o, i) => {
+        const x = -pw / 2 + 8 + (i % 2) * cw, y = -70 + Math.floor(i / 2) * 40;
+        const merge = MERGES.some(m => m.id === o.id);
+        panel.add(this.add.rectangle(x + cw / 2, y, cw - 4, 37, 0x242932).setStrokeStyle(1, o.reserve ? 0xb06cff : 0x4a505c));
+        icon(x + 14, y, o.id, 18);
+        fitText(text(x + 27, y - 8, nameOf(o.id), 11).setOrigin(0, 0.5), cw - 78);
+        text(x + 27, y + 8, o.reserve ? `예${o.level}` : merge ? `★${o.level}` : `Lv.${o.level}`, 10, o.reserve ? '#d4b8ff' : merge ? '#ffd35a' : '#bbbbbb').setOrigin(0, 0.5);
+        button(x + cw - 27, y, 44, '삭제', () => askRemove(o.id), canDeleteOwned(s, o.id) && s.scrolls >= 1);
+      });
+    } else {
+      const r = s.owned.find(o => o.reserve);
+      if (r) {
+        icon(0, -64, r.id, 32);
+        text(0, -34, `${nameOf(r.id)} Lv.${r.level}`, 14, '#d4b8ff');
+        text(0, -12, '전투 중 미발동 · 합성 재료 전용', 11, '#bbbbbb');
+        text(0, 14, '합성 안내', 10, '#8b8f98');
+        recipes(0, 32, r.id, pw - 32, true);
+        button(0, 100, 160, '예비 삭제 (비급 1)', () => {
+          if (s.scrolls < 1) { toast('비급이 부족합니다'); return; }
+          this.confirm(`예비 칸의 「${nameOf(r.id)}」을(를) 비급 1개로 삭제할까요?\n(삭제된 무공은 이후 다시 등장합니다)`, '삭제', () => remove(r.id), w, h);
+        });
+      } else {
+        this.reservePool ??= rollReserveCandidates(s);
+        this.reservePool = this.reservePool.filter(c => !s.banned.has(c.id) && !s.runBanned.has(c.id) && !s.owned.some(o => o.id === c.id));
+        if (!this.reservePool.length) text(0, 0, '보관할 수 있는 미보유 기초 무공이 없습니다', 12, '#bbbbbb');
+        this.reservePool.forEach((c, i) => {
+          const y = -58 + i * 66;
+          panel.add(this.add.rectangle(0, y, pw - 16, 60, 0x242932).setStrokeStyle(1, Phaser.Display.Color.HexStringToColor(c.color).color));
+          icon(-pw / 2 + 26, y, c.id, 24);
+          fitText(text(-pw / 2 + 44, y - 16, `${c.rank} · ${nameOf(c.id)}`, 12, c.color).setOrigin(0, 0.5), pw - 140);
+          recipes(-pw / 2 + 44, y + 3, c.id, pw - 140);
+          button(pw / 2 - 50, y, 76, '보관 (1개)', () => {
+            if (s.scrolls < 1) { toast('비급이 부족합니다'); return; }
+            this.confirm(`「${nameOf(c.id)}」을(를) 비급 1개로 예비 칸에 보관할까요?\n(전투 중 미발동 · 합성 재료 전용)`, '보관', () => {
+              if (!equipReserve(s, c)) return;
+              this.reservePool = undefined; this.choices = sanitizeChoices(s, this.choices!);
+              redraw();
+            }, w, h);
+          });
+        });
+      }
+    }
+    button(0, 138, 120, '닫기', () => box.destroy());
+    // 낮은 화면에서는 패널 전체를 줄여 닫기 버튼이 잘리지 않게 함
+    panel.setScale(Math.min(1, (h - 20) / ph));
     box.add([this.add.rectangle(w / 2, h / 2, w * 3, h * 3, 0x000000, 0.75).setInteractive(), panel]);
     this.modal!.add(box);
   }

@@ -24,9 +24,12 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
   const badge = ui.add.text(0, 0, '무한 생존', { fontFamily: FONT, resolution: view.res, fontSize: '12px', color: '#ffe28a', backgroundColor: '#7a1f2bee', padding: { x: 6, y: 2 } }).setOrigin(0.5).setDepth(3).setVisible(false);
   const wave = ui.add.text(0, 0, '압박 웨이브', { fontFamily: FONT, resolution: view.res, fontSize: '15px', color: '#ffb060', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setVisible(false);
   const raid = ui.add.text(0, 0, '적 대군 습격!', { fontFamily: FONT, resolution: view.res, fontSize: '20px', color: '#ffe28a', backgroundColor: '#7a1f2bee', padding: { x: 14, y: 5 } }).setOrigin(0.5).setDepth(4).setVisible(false);
-  const slots = Array.from({ length: D.growth.slots + D.growth.passiveSlots }, (_, i) => {
-    const p = i >= D.growth.slots, x = 26 + (p ? i - D.growth.slots : i) * 42, y = p ? 92 : 50;
-    ui.add.nineslice(x, y, 'ui_button', 0, 80, 80, 20, 20, 20, 20).setScale(0.5).setInteractive().on('pointerdown', () => { if (!isAnyModalOpen()) (ui as any).showSkills(); });
+  // 마지막 칸(아랫줄 5번째)은 합성 예비 칸
+  const reserveSlot = D.growth.slots + D.growth.passiveSlots;
+  const slots = Array.from({ length: reserveSlot + 1 }, (_, i) => {
+    const p = i >= D.growth.slots, x = 26 + (i === reserveSlot ? 4 : p ? i - D.growth.slots : i) * 42, y = p ? 92 : 50;
+    const back = ui.add.nineslice(x, y, 'ui_button', 0, 80, 80, 20, 20, 20, 20).setScale(0.5).setInteractive().on('pointerdown', () => { if (!isAnyModalOpen()) (ui as any).showSkills(); });
+    if (i === reserveSlot) back.setTint(0xd4b8ff);
     return {
       x, y,
       icon: ui.add.image(x, y, 'samjae').setDepth(1).setVisible(false),
@@ -133,12 +136,19 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
       g.fillStyle(0x000000, 0.65).slice(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(ratio, 0.999), false).fillPath();
     };
     slots.forEach((u, i) => {
-      const p = i >= D.growth.slots, o = s.owned.filter(o => (SKILLS.some(k => k.id === o.id && !k.act)) === p)[p ? i - D.growth.slots : i];
+      const res = i === reserveSlot, p = i >= D.growth.slots;
+      const o = res ? s.owned.find(o => o.reserve)
+        : s.owned.filter(o => !o.reserve && SKILLS.some(k => k.id === o.id && !k.act) === p)[p ? i - D.growth.slots : i];
       u.icon.setVisible(!!o);
       u.label.setVisible(!!o);
       if (!o) return;
       const m = MERGES.find(m => m.id === o.id), k = m ?? SKILLS.find(k => k.id === o.id)!;
-      u.icon.setTexture(o.id, 0);
+      u.icon.setTexture(o.id, 0).setAlpha(res ? 0.82 : 1);
+      if (res) {
+        u.label.setText(`예${o.level}`).setColor('#d4b8ff');
+        g.lineStyle(2, 0xb06cff).strokeRect(u.x - 19, u.y - 19, 38, 38);
+        return;
+      }
       u.label.setText(m ? `★${o.level}` : `Lv.${o.level}`).setColor(m ? '#ffd35a' : '#fff');
       if (m) g.lineStyle(2, 0xffd35a).strokeRect(u.x - 19, u.y - 19, 38, 38);
       if (k.cooldown && o.id !== 'meteor_flash' && o.id !== 'samjae_array') pie(u.x, u.y, 17, o.cd / cooldownOf(s, o.id));
