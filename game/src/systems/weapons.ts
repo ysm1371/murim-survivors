@@ -673,6 +673,7 @@ function persistent(s: Battle, m: Merge, o: Owned, dt: number) {
 const travel = new WeakMap<Owned, { x: number; y: number; d: number }>();
 export function updateWeapons(s: Battle, dt: number) {
   for (const o of s.owned) {
+    if (o.reserve) continue; // 예비 칸은 미발동
     const m = MERGES.find(m => m.id === o.id), k = SKILLS.find(k => k.id === o.id);
     if (!m && !k!.act) continue;
     if (m) persistent(s, m, o, dt);

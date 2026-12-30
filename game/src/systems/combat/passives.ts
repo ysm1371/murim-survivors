@@ -6,10 +6,10 @@ import { passivePower } from '../levels';
 
 export function passiveValue(s: Battle, id: string): number {
   const base = SKILLS.find(k => k.id === id)!.value!;
-  return s.owned.reduce((sum, o) => sum + base * s.mastery[id].passive * ((o.id === id ? passivePower(o) : 0) + (o.inherit?.[id] ?? 0)), 0);
+  return s.owned.reduce((sum, o) => sum + base * s.mastery[id].passive * ((!o.reserve && o.id === id ? passivePower(o) : 0) + (o.inherit?.[id] ?? 0)), 0);
 }
 export function siphon(s: Battle) {
-  const o = s.owned.find(o => o.id === 'blood_siphon'), p = s.passive('blood_siphon');
+  const o = s.owned.find(o => o.id === 'blood_siphon' && !o.reserve), p = s.passive('blood_siphon');
   if (!p) return;
   if (++s.siphonN < Math.max(8, Math.round(25 - 3.4 * ((o?.level ?? 1) - 1))) || s.time_ < s.siphonAt) return;
   s.tally.siphon++; s.siphonN = 0; s.siphonAt = s.time_ + 2.5;

@@ -80,8 +80,10 @@ export function spawnBoss(s: Battle, tier = 0) {
   const B = bossOf(s.stage, first), E = W.endless.boss, base = difficulty(s.time_, false);
   const st = stageOf(s.stage);
   const X = Exx.bossScale;
+  // 무한 2번째 보스부터 체력 완화 (첫 보스는 1배)
+  const tierHp = tier === 0 ? 1 : 0.65 * Math.pow(1.3, tier - 1);
   // base.atk에는 수라 1.8배가 들어 있어 제거한 뒤 보스 배율을 적용
-  const hp = B.hp * st.boss.hp * X.hp * (mode.sura ? X.suraHp : 1) * (1 + E.hp * tier) * Math.pow(X.endlessHp, tier),
+  const hp = B.hp * st.boss.hp * X.hp * (mode.sura ? X.suraHp : 1) * tierHp,
     atk = base.atk / (mode.sura ? 1.8 : 1) * st.boss.atk * X.atk * (mode.sura ? X.suraAtk : 1) * (1 + E.atk * tier) * Math.pow(X.endlessAtk, tier) * (first ? 1.45 : 1), spd = base.speed * st.speedMult * Math.min(E.speedMax, 1 + E.speed * tier);
   // 보스 전용 받는 피해 감소 (수라는 추가, 상한 적용)
   const def = Math.min(X.defCap ?? 0.75, (B.def ?? 0) + (mode.sura ? (X.suraDef ?? 0.08) : 0));

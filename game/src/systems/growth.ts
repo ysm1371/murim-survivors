@@ -7,7 +7,8 @@ import { lvText, maxOf, hitsOf, mergePower, mergeStats, passivePower, totalPower
 import { cooldownOf, dashCooldown } from './cooldown';
 import type Battle from '../scenes/Battle';
 
-export interface Owned { id: string; level: number; power: number; cd: number; tick?: number; lastCast?: number; inherit?: Record<string, number>; extra?: number; boost?: number }
+export interface Owned { id: string; level: number; power: number; cd: number; tick?: number; lastCast?: number; inherit?: Record<string, number>; extra?: number; boost?: number; reserve?: boolean }
+export const hasReserve = (s: Battle) => s.owned.some(o => o.reserve);
 export interface Choice { kind: 'merge' | 'up' | 'skill' | 'heal'; id: string; rank: string; mult: number; color: string; extra?: number }
 export const needXp = (lv: number) => 5 + lv * 4 + Math.floor(lv * lv * 0.035);
 export const nameOf = (id: string) => (SKILLS.find(k => k.id === id) ?? MERGES.find(m => m.id === id))?.name
@@ -29,8 +30,9 @@ const HEAL: Choice = { kind: 'heal', id: '', rank: '', mult: 0, color: '#9aa0a6'
 /** 기초 무공·합성 강화 후보. 서가 영구 밴(banned)과 이번 판 밴(runBanned) 모두 제외 */
 function basePool(s: Battle) {
   const isP = (id: string) => SKILLS.some(k => k.id === id && !k.act);
-  const nP = s.owned.filter(o => isP(o.id)).length;
-  const full = (id: string) => isP(id) ? nP >= G.passiveSlots : s.owned.length - nP >= G.slots;
+  const main = s.owned.filter(o => !o.reserve); // 슬롯 점유는 일반 9칸만 집계
+  const nP = main.filter(o => isP(o.id)).length;
+  const full = (id: string) => isP(id) ? nP >= G.passiveSlots : main.length - nP >= G.slots;
   const pool: { id: string; w: number; up?: boolean }[] = SKILLS.filter(k => { const o = s.owned.find(o => o.id === k.id); return !s.banned.has(k.id) && !s.runBanned.has(k.id) && (o ? o.level < maxOf(k.id) : !full(k.id)); })
     .map(k => ({ id: k.id, w: MERGES.some(m => m.mats.includes(k.id) && m.mats.some(id => id !== k.id && s.owned.some(o => o.id === id))) ? G.partnerWeight : 1 }));
   // 완성한 합성 무공도 최대 레벨까지 강화 선택지에 등장
@@ -52,6 +54,58 @@ function drawCard(s: Battle, pool: ReturnType<typeof basePool>): Choice {
 export function rollReplacement(s: Battle, excludeIds: Set<string>): Choice {
   const pool = basePool(s).filter(p => !excludeIds.has(p.id));
   return pool.length ? drawCard(s, pool) : { ...HEAL };
+}
+
+/** 예비 칸 후보: 미보유 기초 무공·심법 최대 3장. 합성 짝꿍 우대 */
+export function rollReserveCandidates(s: Battle): Choice[] {
+  const has = (id: string) => s.owned.some(o => o.id === id);
+  const pool = SKILLS.filter(k => !s.banned.has(k.id) && !s.runBanned.has(k.id) && !has(k.id))
+    .map(k => ({ id: k.id, w: MERGES.some(m => m.mats.includes(k.id) && m.mats.some(id => id !== k.id && has(id))) ? G.partnerWeight * 2 : 1 }));
+  const out: Choice[] = [];
+  while (out.length < 3 && pool.length) out.push(drawCard(s, pool));
+  return out;
+}
+
+/** 비급 1개로 예비 칸(1칸)에 장착 */
+export function equipReserve(s: Battle, c: Choice): boolean {
+  if (hasReserve(s) || s.scrolls < 1 || s.owned.some(o => o.id === c.id)) return false;
+  s.scrolls -= 1; s.scrollsUsed += 1;
+  s.owned.push({ id: c.id, level: Math.min(maxOf(c.id), 1 + s.plus), power: c.mult + 0.2 * s.plus, cd: 0, reserve: true });
+  return true;
+}
+
+const isAttack = (id: string) => !SKILLS.some(k => k.id === id && !k.act);
+export function canDeleteOwned(s: Battle, id: string): boolean {
+  const o = s.owned.find(x => x.id === id);
+  if (!o) return false;
+  if (o.reserve || !isAttack(id)) return true;
+  return s.owned.filter(x => !x.reserve && isAttack(x.id)).length > 1; // 공격 무공 최소 1개 보호
+}
+
+/** 비급 1개로 보유 스킬 삭제 + 상시 이펙트·스탯 정리 */
+export function deleteOwned(s: Battle, id: string): boolean {
+  if (s.scrolls < 1 || !canDeleteOwned(s, id)) return false;
+  s.scrolls -= 1; s.scrollsUsed += 1;
+  s.owned = s.owned.filter(o => o.id !== id);
+  if (MERGES.some(m => m.id === id)) s.completedEvolutions.delete(id);
+  if (id === 'samjae_array') { s.blades.forEach(b => b.destroy()); s.blades = []; }
+  if (id === 'flame_aura') { s.aura?.destroy(); s.aura = undefined; }
+  s.syncFrost();
+  return true;
+}
+
+/** 삭제 등으로 무효가 된 카드 자리만 교체 */
+export function sanitizeChoices(s: Battle, list: Choice[]): Choice[] {
+  const next = [...list];
+  const hasUlt = MERGES.some(m => m.ultimate && (s.completedEvolutions.has(m.id) || s.owned.some(o => o.id === m.id)));
+  next.forEach((c, i) => {
+    const m = c.kind === 'merge' ? MERGES.find(m => m.id === c.id) : undefined;
+    const bad = c.kind === 'up' ? !s.owned.some(o => o.id === c.id)
+      : !!m && (!m.mats.every(id => s.owned.some(o => o.id === id && o.level >= s.mergeLv))
+        || s.completedEvolutions.has(m.id) || s.scrolls < (m.scrollCost ?? 0) || !!(m.ultimate && hasUlt));
+    if (bad) next[i] = rollReplacement(s, new Set(next.map(x => x.id)));
+  });
+  return next;
 }
 
 export function rollChoices(s: Battle): Choice[] {
@@ -134,12 +188,13 @@ export function describe(s: Battle, c: Choice): CardText {
     return { title: `${c.rank} · ${a.m.name}`, sub: `${lvText(c.id, o.level, s.plus)} → Lv.${o.level + 1}`, desc: [badge(a.m), ...lines].join('\n'), recipes: [] };
   }
   const k = SKILLS.find(k => k.id === c.id)!, tag = badge(k), o = s.owned.find(o => o.id === c.id);
+  const mark = o?.reserve ? ' [예비·합성용]' : '';
   const next = o ? { level: o.level + 1, power: o.power + 0.2 * c.mult } : { level: Math.min(maxOf(c.id), 1 + s.plus), power: c.mult + 0.2 * s.plus };
   let desc = !k.act ? '[심법] ' + passiveText(k.id, passivePower(next) * s.mastery[k.id].passive)
     : o ? `위력 ×${(totalPower(next) / totalPower(o)).toFixed(2)}${hitsOf(next.level) > hitsOf(o.level) ? ' · 타수 +1' : ''}`
     : `기본 위력 ${pct(totalPower(next))}%`;
   if (MERGES.some(m => m.mats.includes(k.id))) desc += `\n합성 필요 Lv.${s.mergeLv}`;
-  return { title: `${c.rank} · ${k.name}`, sub: o ? `${lvText(k.id, o.level, s.plus)} → Lv.${next.level}` : `새 무공 · ${lvText(k.id, next.level, s.plus)}`, desc: `${tag}\n${desc}`, recipes: recipesOf(s, k.id) };
+  return { title: `${c.rank} · ${k.name}`, sub: (o ? `${lvText(k.id, o.level, s.plus)} → Lv.${next.level}` : `새 무공 · ${lvText(k.id, next.level, s.plus)}`) + mark, desc: `${tag}\n${desc}`, recipes: recipesOf(s, k.id) };
 }
 
 export function applyChoice(s: Battle, c: Choice) {
@@ -149,7 +204,9 @@ export function applyChoice(s: Battle, c: Choice) {
     const mats = s.owned.filter(o => m.mats.includes(o.id));
     const act = mats.filter(o => SKILLS.find(k => k.id === o.id)!.act);
     const inherit = Object.fromEntries(mats.filter(o => !act.includes(o)).map(o => [o.id, passivePower(o)]));
-    const at = s.owned.indexOf(mats[0]);
+    // 일반 칸의 공격 재료 자리에 배치, 없으면 뒤에 추가 (결과물은 reserve 아님)
+    const anchor = mats.find(o => !o.reserve && SKILLS.find(k => k.id === o.id)?.act);
+    const at = anchor ? s.owned.slice(0, s.owned.indexOf(anchor)).filter(o => !m.mats.includes(o.id)).length : s.owned.length;
     s.owned = s.owned.filter(o => !m.mats.includes(o.id));
     s.owned.splice(at, 0, { id: m.id, level: 1 + s.plus, power: mergePower(act), cd: 0, inherit });
     s.completedEvolutions.add(m.id);
