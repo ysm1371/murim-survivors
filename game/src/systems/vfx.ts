@@ -220,3 +220,100 @@ export function blade(s: Battle, x: number, y: number, a: number, w: number, h: 
   s.tweens.add({ targets: o, x: x + Math.cos(a) * 10, y: y + Math.sin(a) * 10, duration: ms * 0.5, ease: 'Cubic.easeOut' });
   s.tweens.add({ targets: o, alpha: 0, delay: ms * 0.45, duration: ms * 0.55, onComplete: () => o.destroy() });
 }
+
+/* ───────── v1.5.1 다층 가산블렌딩 이펙트 헬퍼 ───────── */
+/** 시트마다 회전·확대 기준으로 삼을 그림 중심 */
+const ANCHOR: Partial<Record<Parameters<typeof fx>[1], [number, number]>> = {
+  thrust: [27 / 196, 44 / 76], 'sword-slash': [0.44, 0.58], 'hit-spark': [0.32, 0.8], 'heavy-cleave': [0.46, 0.62], 'spin-slash': [110 / 208, 62 / 104], 'chain-lightning': [40 / 248, 60 / 104],
+};
+/** 시트를 단색으로 채워 1회 재생 (기본 가산블렌딩, add: false면 일반 블렌딩) */
+export function glow(s: Battle, name: Parameters<typeof fx>[1], x: number, y: number, color: number, o: BurstOpt = {}) {
+  const e = burst(s, name, x, y, { add: true, ...o, tint: color });
+  if (!e) return;
+  e.setTintMode(Phaser.TintModes.FILL);
+  const a = ANCHOR[name];
+  if (a) e.setOrigin(a[0], a[1]);
+  return e;
+}
+
+/** 바늘처럼 뾰족한 다층 섬광. (x, y)는 중앙, layers = [폭, 색, 알파] (바깥 → 백열 코어) */
+export function spindle(s: Battle, x: number, y: number, rot: number, len: number, layers: number[][], ms = 120) {
+  const g = take(s, 'ult', () => s.add.graphics().setDepth(7.35).setBlendMode('ADD'));
+  if (!g) return;
+  g.setPosition(x, y).setRotation(rot);
+  for (const [w, color, alpha] of layers) g.fillStyle(color, alpha).fillPoints([[-len / 2, 0], [len * 0.2, -w / 2], [len / 2, 0], [len * 0.2, w / 2]].map(([a, b]) => new Phaser.Math.Vector2(a, b)), true);
+  g.setScale(0.3, 1);
+  s.tweens.add({ targets: g, scaleX: 1, duration: 45, ease: 'Cubic.easeOut' });
+  s.tweens.add({ targets: g, alpha: 0, scaleY: 0.3, delay: 60, duration: ms, onComplete: () => g.destroy() });
+}
+
+/** 회전하며 흩날리는 꽃잎 */
+export function petals(s: Battle, x: number, y: number, n: number, r: number, colors = [0xff80b0, 0xffc0d8, 0xff3878], ms = 440) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, d = r * Phaser.Math.FloatBetween(0.35, 1);
+    const p = take(s, 'px', () => s.add.ellipse(x, y, 7, 4, colors[i % colors.length]).setDepth(6.9).setAngle(Phaser.Math.Between(0, 359)));
+    if (p) s.tweens.add({ targets: p, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * GROUND_SQUASH + Phaser.Math.Between(4, 18), angle: p.angle + Phaser.Math.Between(120, 320), alpha: 0, scaleY: 0.4, duration: ms, ease: 'Quad.easeOut', onComplete: () => p.destroy() });
+  }
+}
+
+/** 5잎 매화가 피어올라 만개한 뒤 흩어짐: 진홍 겉잎 → 분홍 속잎 → 황금 수술 */
+export function blossom(s: Battle, x: number, y: number, r: number) {
+  const c = take(s, 'ult', () => s.add.container(x, y).setDepth(7.1).setScale(0.1));
+  if (!c) return;
+  for (const [k, color, alpha, turn] of [[1, 0xc81458, 0.85, 0], [0.72, 0xff70a8, 0.95, 0.2], [0.44, 0xffe0ee, 1, 0.4]]) {
+    for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 2 / 5 + turn - Math.PI / 2;
+      c.add(s.add.ellipse(Math.cos(a) * r * k * 0.52, Math.sin(a) * r * k * 0.52, r * k * 0.9, r * k * 0.7, color, alpha).setRotation(a));
+    }
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = i * Math.PI * 2 / 7;
+    c.add(s.add.rectangle(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2, 3, 3, 0xffe680).setAngle(45));
+  }
+  c.add(s.add.circle(0, 0, r * 0.11, 0xfff6c0).setBlendMode('ADD'));
+  s.tweens.add({ targets: c, scale: 1, angle: 36, duration: 190, ease: 'Back.easeOut' });
+  s.tweens.add({ targets: c, scale: 1.18, angle: 54, alpha: 0, delay: 250, duration: 170, onComplete: () => c.destroy() });
+  s.later(0.25, () => petals(s, x, y, 12, r * 2));
+}
+
+/** 지면 균열 데칼: 어두운 틈 + 속에서 빛나는 선. (x, y)는 발밑 */
+export function crack(s: Battle, x: number, y: number, r: number, dark: number, hot: number, hold = 700) {
+  const g = take(s, 'ghost', () => s.add.graphics().setPosition(x, y).setDepth(DEPTH_GROUND_FX));
+  if (!g) return;
+  g.fillStyle(dark, 0.35).fillEllipse(0, 0, r, r * GROUND_SQUASH);
+  for (let i = 0; i < 9; i++) {
+    const a = i * Math.PI * 2 / 9 + Math.random() * 0.4;
+    const pts = [0, 0.35, 0.68, 1].map(k => {
+      const b = a + (k ? Phaser.Math.FloatBetween(-0.22, 0.22) : 0);
+      return new Phaser.Math.Vector2(Math.cos(b) * r * k, Math.sin(b) * r * k * GROUND_SQUASH);
+    });
+    g.lineStyle(5, dark, 0.9).strokePoints(pts).lineStyle(1.5, hot, 1).strokePoints(pts.slice(0, 3));
+  }
+  s.tweens.add({ targets: g, alpha: 0, delay: hold, duration: 350, onComplete: () => g.destroy() });
+}
+
+/** 튀어 올랐다가 떨어지는 돌파편 */
+export function debris(s: Battle, x: number, y: number, n: number, r: number, colors = [0x6b4a2e, 0xb08050, 0xffd070]) {
+  for (let i = 0; i < n; i++) {
+    const a = i * Math.PI * 2 / n + Math.random() * 0.5, d = r * Phaser.Math.FloatBetween(0.45, 1), ty = y + Math.sin(a) * d * GROUND_SQUASH;
+    const p = take(s, 'px', () => s.add.rectangle(x, y, 3 + i % 4, 3 + i % 3, colors[i % colors.length]).setDepth(6.2));
+    if (!p) continue;
+    s.tweens.add({ targets: p, x: x + Math.cos(a) * d, angle: 270, duration: 360, onComplete: () => p.destroy() });
+    s.tweens.chain({ targets: p, tweens: [{ y: ty - Phaser.Math.Between(18, 44), duration: 170, ease: 'Quad.easeOut' }, { y: ty, duration: 190, ease: 'Quad.easeIn' }] });
+  }
+}
+
+/** 발밑 타원 안에서 피어오르는 기운 입자 */
+export function motes(s: Battle, x: number, fy: number, r: number, colors: number[], n: number, rise = 34) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, d = r * Math.random();
+    px(s, x + Math.cos(a) * d, fy + Math.sin(a) * d * GROUND_SQUASH, colors[i % colors.length], Phaser.Math.Between(-5, 5), -rise * Phaser.Math.FloatBetween(0.5, 1.2), 430, 2 + i % 3)?.setBlendMode('ADD');
+  }
+}
+
+/** 화면 전체를 짧게 밝히는 백열 섬광 */
+export function flashScreen(s: Battle, color: number, alpha = 0.32, ms = 150) {
+  const v = s.cameras.main.worldView;
+  const o = take(s, 'ult', () => s.add.rectangle(v.centerX, v.centerY, v.width * 1.2, v.height * 1.2, color, alpha).setDepth(9).setBlendMode('ADD'));
+  if (o) s.tweens.add({ targets: o, alpha: 0, duration: ms, onComplete: () => o.destroy() });
+}
