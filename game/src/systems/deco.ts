@@ -27,17 +27,13 @@ const SOLID: Record<string, [string, number, [number, number][]][]> = {
     ['deco_canyon_rock', 20, [[0.35, 17], [0.65, 17]]], ['deco_canyon_pine', 20, [[0.45, 14]]]],
   battlefield: [['deco_blood_palisade', 1, LONG], ['deco_blood_barricade_guard', 1, LONG], ['deco_blood_stele', 1, [[0.3, 16], [0.55, 15]]], ['deco_blood_tree', 1, [[0.62, 15]]]],
 };
-/** 규칙 D: 2지역 그림자 [폭 대비 x, 밑에서 올린 높이 비율, 폭 비율]. 지면이 그려진 프롭(3지역)은 없음 */
+/** 규칙 D: 5·6지역 프롭은 받침·바닥이 그려져 있어 타원 그림자 없음. 2지역 그림자 [폭 대비 x, 밑에서 올린 높이 비율, 폭 비율]. 지면이 그려진 프롭(3지역)은 없음 */
 const SHADE: Record<string, [number, number, number][]> = {
-  deco_hs_plum: [[0.5, 0.08, 0.34]], deco_hs_stele: [[0.5, 0.09, 0.6]], deco_hs_dummy: [[0.5, 0.08, 0.45]], deco_hs_lantern: [[0.5, 0.08, 0.5]], deco_hs_rack: [[0.5, 0.1, 0.65]],
-  deco_ng_pine: [[0.5, 0.08, 0.34]], deco_ng_statue: [[0.5, 0.09, 0.6]], deco_ng_brazier: [[0.5, 0.1, 0.55]], deco_ng_lantern: [[0.5, 0.08, 0.5]], deco_ng_rack: [[0.5, 0.1, 0.65]],
   deco_canyon_wall: [[0.5, 0.12, 0.72]], deco_canyon_barricade: [[0.5, 0.14, 0.62]], deco_canyon_outpost: [[0.5, 0.13, 0.68]], deco_canyon_rock: [[0.5, 0.15, 0.66]],
   deco_canyon_spikes: [[0.12, 0.17, 0.2], [0.36, 0.1, 0.22], [0.55, 0.15, 0.2], [0.72, 0.23, 0.2], [0.88, 0.31, 0.18]],
   deco_canyon_pine: [[0.41, 0.14, 0.3], [0.67, 0.1, 0.18], [0.86, 0.18, 0.16]],
 };
 const FLAT: Record<string, [string, number, number][]> = {
-  hwasan: [['deco_hs_petals', 0.34, DEPTH_GROUND_FX + 0.02]],
-  namgung: [['deco_ng_mosaic', 0.28, DEPTH_GROUND_FX + 0.02]],
   ice: [['deco_ice_patch', 0.4, 0.2]],
   canyon: [['deco_canyon_patch', 0.4, 0.2]],
   battlefield: [['deco_blood_patch', 0.4, 0.2], ['deco_blood_fallen_orthodox', 0.12, DEPTH_GROUND_FX + 0.01], ['deco_blood_fallen_factions', 0.12, DEPTH_GROUND_FX + 0.01]],
@@ -83,6 +79,53 @@ function placeVaults(s: Phaser.Scene, stage: string, size: number, field: Field)
   }
 }
 
+/** 5·6지역: 바닥 문양은 정해진 수만 띄워 놓고, 벽은 2~3개씩 이어 붙임 */
+interface Rect { x: number; y: number; w: number; h: number }
+const SPOTS: Record<string, { key: string; min: number; max: number; gap: number }> = {
+  namgung: { key: 'deco_ng_mosaic', min: 4, max: 5, gap: 520 },
+  hwasan: { key: 'deco_hs_petals', min: 6, max: 8, gap: 260 },
+};
+/** 사선 벽 조각 간격 [x, y] (그림이 오른쪽 아래로 흐름) */
+const SLANT: Record<string, [number, number]> = { deco_ng_wall_d: [108, 45], deco_ng_rail_d: [108, 48], deco_hs_rock_d: [108, 36], deco_hs_rail_d: [108, 50] };
+const overlap = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
+const touches = (r: Rect, c: Obstacle) => Math.hypot(Math.max(0, Math.abs(c.x - r.x) - r.w / 2), Math.max(0, Math.abs(c.y - r.y) - r.h / 2)) < c.r + 8;
+
+/** 벽 3~4세트: 세트 간 380px, 중앙 220px·우물 180px 비움. 모든 조각은 점프·대시 돌파 가능 */
+function placeWalls(s: Phaser.Scene, stage: string, size: number, field: Field) {
+  const rnd = new Phaser.Math.RandomDataGenerator([`wall_${stage}`]), want = rnd.between(3, 4);
+  const wells = [...field.list], done: { x: number; y: number }[] = [], rects: Rect[] = [];
+  for (let t = 0, sets = 0; t < 2000 && sets < want; t++) {
+    const v = VAULTS[stage][sets % VAULTS[stage].length], n = rnd.between(2, 3), frame = s.textures.getFrame(v.key);
+    const [dx, dy] = SLANT[v.key] ?? [frame.width, 0];
+    const x = rnd.between(160, size - 160), y = rnd.between(160, size - 160);
+    const pieces = Array.from({ length: n }, (_, i) => ({ x: x + dx * i, y: y + dy * i }));
+    const circles = pieces.flatMap(p => v.circles.map(([cx, cy, r]) => ({ x: p.x + cx, y: p.y + cy, r, vault: true })));
+    if (pieces.some(p => p.x > size - 160 || p.y > size - 160 || done.some(o => Math.hypot(o.x - p.x, o.y - p.y) < 380))) continue;
+    if (circles.some(c => Math.hypot(c.x - size / 2, c.y - size / 2) - c.r < 220 || wells.some(o => Math.hypot(c.x - o.x, c.y - o.y) - c.r < 180))) continue;
+    sets++;
+    circles.forEach(c => field.add(c));
+    for (const p of pieces) {
+      done.push(p);
+      rects.push({ x: p.x, y: p.y, w: frame.width, h: frame.height });
+      s.add.image(p.x, p.y, v.key).setDepth(depthAt(p.y + 8));
+    }
+  }
+  return rects;
+}
+
+/** 바닥 문양: 서로 gap 이상, 벽·우물과 겹치지 않게. 프롭은 뒤에 놓으면서 이 자리를 피함 */
+function placeSpots(s: Phaser.Scene, stage: string, size: number, field: Field, walls: Rect[]) {
+  const S = SPOTS[stage], rnd = new Phaser.Math.RandomDataGenerator([`spot_${stage}`]), want = rnd.between(S.min, S.max);
+  const { width: w, height: h } = s.textures.getFrame(S.key), placed: Rect[] = [];
+  for (let t = 0; t < 3000 && placed.length < want; t++) {
+    const r = { x: rnd.between(160, size - 160), y: rnd.between(160, size - 160), w, h };
+    if (placed.some(p => Math.hypot(p.x - r.x, p.y - r.y) < S.gap) || walls.some(o => overlap(r, o)) || field.list.some(c => touches(r, c))) continue;
+    placed.push(r);
+    s.add.image(r.x, r.y, S.key).setDepth(DEPTH_GROUND_FX + 0.02).setFlipX(rnd.frac() < 0.5);
+  }
+  return placed;
+}
+
 /** 연한 빙판 금지 구역: slicks = 진한 빙판 중심, warm = 화로·우물 */
 export interface NoPatch { slicks: { x: number; y: number }[]; warm: { x: number; y: number }[] }
 const PATCH_SLICK = 165, PATCH_WARM = 110, PATCH_GAP = 135;
@@ -106,21 +149,25 @@ function icePatches(s: Phaser.Scene, rnd: Phaser.Math.RandomDataGenerator, chanc
 function remaster(s: Phaser.Scene, stage: string, size: number, field: Field, no: NoPatch) {
   const rnd = new Phaser.Math.RandomDataGenerator([stage]), shade = s.add.graphics().setDepth(0.4).fillStyle(0x000000, 0.25);
   const list = SOLID[stage], total = list.reduce((a, e) => a + e[1], 0);
-  if (VAULTS[stage]) placeVaults(s, stage, size, field);
+  const open = !!SPOTS[stage], used: Rect[] = [];
+  if (open) { const walls = placeWalls(s, stage, size, field); used.push(...walls, ...placeSpots(s, stage, size, field, walls)); }
+  else if (VAULTS[stage]) placeVaults(s, stage, size, field);
   const each = (cell: number, fn: (x: number, y: number) => void) => {
     for (let x = 0; x < size; x += cell) for (let y = 0; y < size; y += cell) fn(x + rnd.between(0, cell), y + rnd.between(0, cell));
   };
-  for (const [key, chance, depth] of FLAT[stage]) {
+  for (const [key, chance, depth] of FLAT[stage] ?? []) {
     if (key === 'deco_ice_patch') icePatches(s, rnd, chance, depth, each, no);
     else each(210, (x, y) => { if (rnd.frac() < chance) s.add.image(x, y, key).setDepth(depth).setFlipX(rnd.frac() < 0.5); });
   }
   each(190, (x, y) => {
-    if (rnd.frac() > 0.65) return;
+    // 5·6지역은 트인 연무장·절정 느낌을 위해 밀도를 낮추고 통로를 넓힘
+    if (rnd.frac() > (open ? (stage === 'hwasan' ? 0.34 : 0.4) : 0.65)) return;
     let r = rnd.frac() * total;
     const [key, , base] = list.find(e => (r -= e[1]) < 0) ?? list[0];
     const flip = rnd.frac() < 0.5, { width, height } = s.textures.getFrame(key);
     const circles = base.map(([f, R]) => ({ x: x + (f - 0.5) * width * (flip ? -1 : 1), y: y - R * 0.8, r: R }));
-    if (circles.some(c => Math.hypot(c.x - size / 2, c.y - size / 2) - c.r < 130 || field.list.some(o => Math.hypot(c.x - o.x, c.y - o.y) - c.r - o.r < 40))) return;
+    if (circles.some(c => Math.hypot(c.x - size / 2, c.y - size / 2) - c.r < 130 || field.list.some(o => Math.hypot(c.x - o.x, c.y - o.y) - c.r - o.r < (open ? 70 : 40)))) return;
+    if (used.some(r => overlap(r, { x, y: y - height / 2, w: width, h: height }))) return;
     circles.forEach(c => field.add(c));
     s.add.image(x, y, key).setOrigin(0.5, 1).setFlipX(flip).setDepth(depthAt(circles[0].y));
     for (const [f, lift, w] of SHADE[key] ?? []) shade.fillEllipse(x + (f - 0.5) * width * (flip ? -1 : 1), y - height * lift, width * w, width * w * 0.2);

@@ -98,14 +98,22 @@ function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest
     } catch { done(undefined); }
   });
 }
-const backup = (raw: string) => idb('readwrite', s => s.put(raw, KEY));
+/** 빈 세이브는 진행도가 남은 백업을 덮어쓰지 않음. 읽기·쓰기를 한 트랜잭션으로 묶어 순서 뒤바뀜도 막음 (초기화는 resetSave가 직접 삭제) */
+const backup = (raw: string) => idb('readwrite', s => {
+  const q = s.get(KEY);
+  q.onsuccess = () => {
+    const next = salvage(raw), kept = typeof q.result === 'string' ? salvage(q.result) : undefined;
+    if (!(next && blank(next) && kept && !blank(kept))) s.put(raw, KEY);
+  };
+  return q;
+});
 /** 부팅 시: 저장이 없거나 손상됐으면 IndexedDB에서 복구, 정상이면 백업 갱신 */
 export async function restoreBackup() {
   await restoreKept();
   compensate();
 }
 
-const COMP = 'comp_v132_silver';
+const COMP = 'comp_v132_silver', COMP_V151 = 'comp_v151_silver_20k';
 const blank = (x: Save) => x.realm === 1 && !x.cleared.length && x.silver < 500;
 let notice = '';
 /** 타이틀에서 한 번만 꺼내 토스트로 보여줌 */
@@ -124,18 +132,34 @@ function salvage(raw: string): Save | undefined {
   } catch { return; }
 }
 
-/** v1.3.2: 초기화된 세이브면 복구를 먼저 시도하고, 실패했을 때만 은자 10,000 (1회) */
+/**
+ * 초기화 계정은 백업 복구를 먼저 시도.
+ * 미수령 + 초기 상태: 은자 30,000 (두 키 모두 수령 처리) / 기존 10,000 수령자: +20,000 (1회)
+ */
 function compensate() {
-  const now = load();
+  let now = load();
   try {
-    if (saveFailed || localStorage.getItem(COMP) || now.claimedRewards?.includes(COMP) || !blank(now)) return;
-    const found = ['broken', 'backup'].map(k => { const raw = localStorage.getItem(`${KEY}-${k}`); return raw ? salvage(raw) : undefined; }).find(x => x && !blank(x));
-    const next = found ?? now;
-    next.claimedRewards = [...new Set([...(next.claimedRewards ?? []), COMP])];
-    if (!found) next.silver += 10000;
-    cache = next;
+    if (saveFailed) return;
+    const has = (x: Save, key: string) => !!localStorage.getItem(key) || !!x.claimedRewards?.includes(key);
+    let old = has(now, COMP), restored = false;
+    if (!old && blank(now)) {
+      const found = ['broken', 'backup'].map(k => { const raw = localStorage.getItem(`${KEY}-${k}`); return raw ? salvage(raw) : undefined; }).find(x => x && !blank(x));
+      // 복구한 세이브는 기존 보상 대상에서 빠지고, 아래의 추가 보상만 받음
+      if (found) { now = found; old = restored = true; }
+    }
+    const extra = has(now, COMP_V151);
+    let silver = 0, message = '';
+    if (!old && !extra && blank(now)) { silver = 30000; message = '세이브 복구 보상 은자 30,000이 지급되었습니다.'; }
+    else if (old && !extra) { silver = 20000; message = '세이브 복구 추가 보상 은자 +20,000이 지급되었습니다.'; }
+    if (!message && !restored) return;
+    const keys = message ? [COMP, COMP_V151] : [];
+    now.silver += silver;
+    now.claimedRewards = [...new Set([...(now.claimedRewards ?? []), ...keys])];
+    cache = now;
     persist();
-    if (!saveFailed) notice = found ? '기존 저장 데이터 복구 완료!' : '초기화 보상: 은자 10,000 지급!';
+    if (saveFailed) return;
+    for (const key of keys) localStorage.setItem(key, '1');
+    notice = message || '기존 저장 데이터 복구 완료!';
   } catch { saveFailed = true; }
 }
 
@@ -175,7 +199,7 @@ export function persist() {
 /** 진행 데이터 초기화. 직전 저장은 백업 키에 남김 */
 export async function resetSave() {
   await idb('readwrite', s => s.delete(KEY));
-  try { const old = localStorage.getItem(KEY); if (old) localStorage.setItem(`${KEY}-backup`, old); localStorage.removeItem(KEY); localStorage.setItem(COMP, '1'); } catch { saveFailed = true; }
+  try { const old = localStorage.getItem(KEY); if (old) localStorage.setItem(`${KEY}-backup`, old); localStorage.removeItem(KEY); localStorage.setItem(COMP, '1'); localStorage.setItem(COMP_V151, '1'); } catch { saveFailed = true; }
   cache = undefined;
 }
 
