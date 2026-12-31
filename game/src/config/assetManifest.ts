@@ -271,13 +271,10 @@ const LIST: [string, number, number][] = [
   ['pfx_gate_ripple', 190, 91],
   ['pfx_cheonsal_core', 133, 69],
   // vfx-final-polish-05
-  ['pfx_emperor_pillar', 191, 220],
-  ['pfx_emperor_sun', 95, 97],
   ['pfx_thunder_smash', 139, 77],
   ['pfx_thunder_quake', 250, 72],
-  ['pfx_gate_aura', 66, 66],
-  ['pfx_wind_whirlpool', 116, 70],
   ['pfx_vortex_jade', 94, 101],
+  ['pfx_bagua_spike', 112, 130],
   ['vfx_plum_finish_qi', 128, 128],
   ['proj_ng_swordqi', 36, 36],
   ['proj_hs_swordqi', 36, 36],
@@ -358,12 +355,10 @@ export const ANIMS: [string, string, number, number, number, number][] = [
   ['pfx_gate_ripple', 'pfx_gate_ripple', 0, 9, 18, 0],
   ['pfx_cheonsal_core', 'pfx_cheonsal_core', 0, 8, 18, 0],
   // vfx-final-polish-05
-  ['pfx_emperor_pillar', 'pfx_emperor_pillar', 0, 20, 18, 0],
-  ['pfx_emperor_sun', 'pfx_emperor_sun', 0, 29, 12, -1],
   ['pfx_thunder_smash', 'pfx_thunder_smash', 0, 17, 18, 0],
   ['pfx_thunder_quake', 'pfx_thunder_quake', 0, 13, 18, 0],
-  ['pfx_gate_aura', 'pfx_gate_aura', 0, 42, 18, -1],
-  ['pfx_wind_whirlpool', 'pfx_wind_whirlpool', 0, 26, 9, -1],
   ['pfx_vortex_jade', 'pfx_vortex_jade', 0, 31, 18, -1],
+  // vfx-sfx-final-06
+  ['pfx_bagua_spike', 'pfx_bagua_spike', 0, 12, 18, 0],
   ['vfx_plum_finish_qi', 'vfx_plum_finish_qi', 0, 0, 1, 0],
 ];

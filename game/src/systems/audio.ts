@@ -3,15 +3,17 @@ import { settings } from './settings';
 
 export type Sfx = 'swing' | 'hit' | 'crit' | 'palm' | 'thunder' | 'move' | 'pickup' | 'break' | 'well' | 'level' | 'boss' | 'hurt' | 'ui' | 'swish' | 'clash' | 'magnet' | 'fail' | 'war' | 'revive'
   | 'ult_palm' | 'ult_wave' | 'ult_taiji' | 'taiji_sword' | 'ult_36' | 'ult_36_fin' | 'ice_dragon' | 'blood_slash'
-  | 'kunai' | 'poison_pop' | 'wind_kick' | 'wind_land' | 'parry_shot' | 'fire_blast' | 'thunder_big' | 'ice_cast' | 'ice_burst' | 'blizzard';
+  | 'kunai' | 'poison_pop' | 'wind_kick' | 'wind_land' | 'parry_shot' | 'fire_blast' | 'thunder_big' | 'ice_cast' | 'ice_burst' | 'blizzard'
+  | 'ice_shatter' | 'hw_charge' | 'hw_slam' | 'hw_bolt';
 type Mood = 'calm' | 'battle' | 'boss';
 const GAP: Record<Sfx, number> = { swing: 80, hit: 45, crit: 90, palm: 120, thunder: 140, move: 100, pickup: 50, break: 90, well: 400, level: 500, boss: 1500, hurt: 200, ui: 60, swish: 30, clash: 150, magnet: 400, fail: 200, war: 1500, revive: 1500,
-  ult_palm: 600, ult_wave: 100, ult_taiji: 900, taiji_sword: 55, ult_36: 45, ult_36_fin: 400, ice_dragon: 250, blood_slash: 180,
-  kunai: 75, poison_pop: 110, wind_kick: 170, wind_land: 200, parry_shot: 90, fire_blast: 200, thunder_big: 100, ice_cast: 250, ice_burst: 120, blizzard: 800 };
+  ult_palm: 600, ult_wave: 100, ult_taiji: 900, taiji_sword: 28, ult_36: 45, ult_36_fin: 400, ice_dragon: 250, blood_slash: 180,
+  kunai: 75, poison_pop: 110, wind_kick: 170, wind_land: 200, parry_shot: 90, fire_blast: 200, thunder_big: 100, ice_cast: 250, ice_burst: 120, blizzard: 800,
+  ice_shatter: 220, hw_charge: 250, hw_slam: 200, hw_bolt: 30 };
 const MAX_VOICES = 24;
 // 타격음 같은 일반 소리는 COMMON까지만 써서, 궁극기·경고음 자리를 남김. 어떤 경우에도 MAX_VOICES는 넘지 않음
 const COMMON_VOICES = 16;
-const PRIORITY: ReadonlySet<Sfx> = new Set<Sfx>(['hurt', 'boss', 'level', 'war', 'revive', 'ult_palm', 'ult_wave', 'ult_taiji', 'taiji_sword', 'ult_36', 'ult_36_fin', 'blizzard', 'ice_dragon', 'blood_slash', 'fire_blast', 'thunder_big']);
+const PRIORITY: ReadonlySet<Sfx> = new Set<Sfx>(['hurt', 'boss', 'level', 'war', 'revive', 'ult_palm', 'ult_wave', 'ult_taiji', 'taiji_sword', 'ult_36', 'ult_36_fin', 'blizzard', 'ice_dragon', 'blood_slash', 'fire_blast', 'thunder_big', 'ice_shatter', 'hw_charge', 'hw_slam', 'hw_bolt']);
 let cap = COMMON_VOICES, wet = 0, verbIn: GainNode;
 let ac: AudioContext | undefined, sfxBus: GainNode, bgmBus: GainNode, noiseBuf: AudioBuffer;
 let voices = 0, combo = 0, comboAt = 0;
@@ -74,12 +76,12 @@ function tone(f: number, dur: number, vol: number, type: OscillatorType = 'sine'
   o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
   o.connect(g); run(o, t, dur, out === sfxBus);
 }
-function noise(dur: number, vol: number, type: BiquadFilterType, f: number, to = f, delay = 0, q = 1, out: AudioNode = sfxBus, at = ac!.currentTime) {
+function noise(dur: number, vol: number, type: BiquadFilterType, f: number, to = f, delay = 0, q = 1, out: AudioNode = sfxBus, at = ac!.currentTime, attack = 0.005) {
   if (out === sfxBus && voices >= cap) return;
   const t = at + delay, s = ac!.createBufferSource(), flt = ac!.createBiquadFilter();
   s.buffer = noiseBuf; s.loop = true; flt.type = type; flt.Q.value = q;
   flt.frequency.setValueAtTime(f, t); flt.frequency.exponentialRampToValueAtTime(to, t + dur);
-  s.connect(flt); flt.connect(env(out, t, vol, dur)); run(s, t, dur, out === sfxBus);
+  s.connect(flt); flt.connect(env(out, t, vol, dur, attack)); run(s, t, dur, out === sfxBus);
 }
 
 const SOUNDS: Record<Sfx, (n: number) => void> = {
@@ -120,14 +122,19 @@ const SOUNDS: Record<Sfx, (n: number) => void> = {
   },
   // 2·3단 파동 여진 (n = 1, 2)
   ult_wave: n => { wet = 0.4; tone(78 - n * 10, 0.6, 0.45 - n * 0.06, 'sine', 28); noise(0.4, 0.28, 'lowpass', 900 - n * 200, 80); tone(220 + n * 112, 0.7, 0.07, 'sine'); },
-  // 태극혜검 전개: 도가 옥경 화음
+  // 태극혜검 전개: 묵직하고 맑은 내공 공명(180 → 340Hz) + 옅은 배음 하나
   ult_taiji: () => {
-    wet = 0.8;
-    [523, 784, 1175, 1568, 2349].forEach((f, i) => tone(f, 1.8 - i * 0.2, 0.11 - i * 0.012, 'sine', f * 1.003, i * 0.07));
-    tone(131, 1.4, 0.2, 'sine', 130);
+    wet = 0.3;
+    tone(180, 0.28, 0.45, 'sine', 340, 0, sfxBus, ac!.currentTime, 0.03);
+    tone(180, 0.28, 0.16, 'triangle', 340, 0, sfxBus, ac!.currentTime, 0.03);
+    tone(680, 0.28, 0.04, 'sine', 684, 0.02, sfxBus, ac!.currentTime, 0.05);
   },
-  // 발검·비산: 비정수 배음의 금속 검명 (n마다 음정 변화)
-  taiji_sword: n => { wet = 0.35; const f = 2100 * 2 ** ((n * 5 % 12) / 24); tone(f, 0.28, 0.08, 'triangle', f * 1.015); tone(f * 2.76, 0.16, 0.035); noise(0.05, 0.16, 'highpass', 5000, 9000); },
+  // 검 한 자루 명중: 고역 베기 노이즈 + 빠르게 떨어지는 관통 펀치. 타격마다 음정 0.93~1.12
+  taiji_sword: () => {
+    const p = 0.93 + Math.random() * 0.19;
+    tone(1200 * p, 0.07, 0.24, 'triangle', 260 * p);
+    noise(0.035, 0.42, 'highpass', 4200 * p, 7000 * p);
+  },
   // 삼십육검 연격: n = 진행도(0~100), 갈수록 높고 짧게
   ult_36: n => { const k = Math.min(100, n) / 100, f = 2400 + 3600 * k; noise(0.07 - 0.03 * k, 0.55, 'bandpass', f, f * 2, 0, 6); tone(f * 0.6, 0.05, 0.05, 'triangle', f * 0.9); },
   // 발도 일섬
@@ -138,6 +145,36 @@ const SOUNDS: Record<Sfx, (n: number) => void> = {
     noise(0.75, 0.45, 'bandpass', 350, 3800, 0, 3); tone(90, 0.6, 0.35, 'sawtooth', 45);
     [0.3, 0.37, 0.45, 0.54].forEach((d, i) => noise(0.045, 0.4, 'highpass', 5200 + i * 700, 8500, d));
     tone(2637, 0.35, 0.05, 'sine', 2600, 0.3);
+  },
+  // 만년빙룡창 쇄빙: 서리 바람 스윕 + 결정 크랙 4연속
+  ice_shatter: () => {
+    wet = 0.35;
+    noise(0.34, 0.4, 'bandpass', 2200, 4800, 0, 3);
+    [2800, 3900, 5200, 3400].forEach((f, i) => {
+      const d = 0.02 + i * 0.038;
+      tone(f, 0.075, 0.13, 'triangle', f * 0.97, d);
+      tone(f * 1.51, 0.045, 0.05, 'square', f * 1.48, d);
+      noise(0.018, 0.34, 'highpass', 5000, 8000, d);
+    });
+  },
+  // 혼원벽력도: 기 모으기 → 내려찍기 → 낙뢰 1발
+  hw_charge: () => {
+    const at = ac!.currentTime;
+    tone(110, 0.27, 0.22, 'sine', 360, 0, sfxBus, at, 0.2);
+    tone(165, 0.27, 0.07, 'triangle', 540, 0, sfxBus, at, 0.2);
+    noise(0.27, 0.12, 'bandpass', 300, 2200, 0, 4, sfxBus, at, 0.2);
+  },
+  hw_slam: () => {
+    wet = 0.25;
+    tone(140, 0.42, 0.65, 'sine', 42);
+    noise(0.18, 0.42, 'lowpass', 1600, 120);
+    noise(0.09, 0.25, 'bandpass', 900, 260, 0.015, 1.5);
+  },
+  hw_bolt: () => {
+    const p = 0.9 + Math.random() * 0.24;
+    noise(0.04, 0.5, 'highpass', 3600 * p);
+    noise(0.14, 0.38, 'lowpass', 380 * p, 60);
+    tone(78 * p, 0.14, 0.3, 'sine', 36);
   },
   // 거친 도기 파열 + 혈폭발
   blood_slash: () => { wet = 0.25; tone(155, 0.3, 0.3, 'sawtooth', 48); noise(0.22, 0.45, 'bandpass', 1100, 220, 0, 1.6); tone(70, 0.45, 0.45, 'sine', 30, 0.1); noise(0.3, 0.25, 'lowpass', 600, 90, 0.1); },

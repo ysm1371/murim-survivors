@@ -288,13 +288,10 @@ const PFX = {
   thunder_pop: [58, 0.534, 0.485],
   gate_ripple: [190, 0.5, 0.769],
   cheonsal_core: [133, 0.481, 0.522],
-  emperor_pillar: [191, 0.497, 0.927],
-  emperor_sun: [95, 0.516, 0.495],
   thunder_smash: [139, 0.367, 0.831],
   thunder_quake: [250, 0.476, 0.861],
-  gate_aura: [66, 0.5, 0.848],
-  wind_whirlpool: [116, 0.5, 0.5],
   vortex_jade: [94, 0.532, 0.96],
+  bagua_spike: [112, 0.5, 0.923],
 } satisfies Record<string, [number, number, number]>;
 export interface PfxOpt { w: number; ms?: number; h?: number; rot?: number; flip?: boolean; depth?: number; alpha?: number }
 /** pfx_* 시트를 표시 폭 w로 ms 동안 재생하고 제거. 반복 시트는 ms 동안 돌다가 흐려짐 */

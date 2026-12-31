@@ -142,7 +142,7 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
     });
     s.later(0.72 + i * 0.035, () => {
       if (i % 3 === 0 || i === spikes - 1) {
-        sfx('ice_dragon');
+        sfx('ice_shatter');
         burst(s, 'ice-shatter', qx, qy, { scale: w / 120, from: 9, speed: 1.8, ms: 560, depth: depthAt(qy) + 0.02 });
         burst(s, 'frost-nova', qx, qy, { scale: w / 170, from: 6, speed: 2.2, ms: 520, depth: depthAt(qy) + 0.01 });
       }
@@ -355,66 +355,45 @@ function cheonsalBurst(s: Battle, x: number, fy: number, r: number) {
   }
   s.cameras.main.shake(130, 0.006);
 }
-/** 팔문둔갑·파천 발동 (약 0.35초): 등 뒤 후광 개폐 + 팔문 인장 점등 → 파문·먼지·8줄 기류. 모두 주인공 아래 depth */
+/** 팔문둔갑·파천 발동 (0.28초): 얇은 청금 역장 파동 + 가벼운 먼지 + 짧은 8방위 기류 틱. 모두 주인공 아래 depth */
 function gatesBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('wind_kick');
-  const sun = pfx(s, 'emperor_sun', x, fy - HERO_FOOT, { w: r * 1.3, ms: 350, depth: DEPTH_GROUND_FX + 0.5, alpha: 0.55 });
-  if (sun) {
-    const k = sun.scaleX; sun.setScale(k * 0.2);
-    s.tweens.add({ targets: sun, scaleX: k, scaleY: k, duration: 175, yoyo: true, ease: 'Cubic.easeOut' });
-  }
+  pfx(s, 'gate_ripple', x, fy, { w: Math.min(r * 1.6, 247), ms: 280, depth: DEPTH_GROUND_FX + 0.3, alpha: 0.68 });
+  pfx(s, 'qi_dust_azure', x, fy, { w: Math.min(r * 1.2, 170), ms: 280, depth: DEPTH_GROUND_FX + 0.35, alpha: 0.55 });
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4, c = Math.cos(a), v = Math.sin(a) * GROUND_SQUASH;
-    const node = take(s, 'ult', () => s.add.ellipse(x + c * r * 0.35, fy + v * r * 0.35, 9, 9 * GROUND_SQUASH, 0x8fd0ff, 0.95).setStrokeStyle(1.5, 0xffe07a, 1).setDepth(DEPTH_GROUND_FX + 0.55));
-    if (!node) continue;
-    node.setScale(0);
-    s.tweens.add({ targets: node, scaleX: 1.2, scaleY: 1.2, duration: 80, ease: 'Back.easeOut' });
-    s.tweens.add({ targets: node, x: x + c * r, y: fy + v * r, delay: 100, duration: 180, ease: 'Cubic.easeOut' });
-    s.tweens.add({ targets: node, alpha: 0, delay: 260, duration: 90, onComplete: () => node.destroy() });
+    const tick = take(s, 'px', () => s.add.rectangle(x + c * r * 0.3, fy + v * r * 0.3, 12, 2, i % 2 ? 0xffd35a : 0x48c8ff).setRotation(Math.atan2(v, c)).setDepth(DEPTH_GROUND_FX + 0.45));
+    if (tick) s.tweens.add({ targets: tick, x: x + c * r * 0.55, y: fy + v * r * 0.55, alpha: 0, duration: 280, ease: 'Quad.easeOut', onComplete: () => tick.destroy() });
   }
-  s.later(0.1, () => {
-    pfx(s, 'gate_ripple', x, fy, { w: r * 2.3, ms: 520, depth: DEPTH_GROUND_FX + 0.3 });
-    qiBlast(s, x, fy, r, 'qi_dust_azure', [0x48c8ff, 0xffd35a, 0xd8f4ff]);
-    rays(s, x, fy, r, 8, [0x48c8ff, 0xffd35a]);
-    s.cameras.main.shake(110, 0.004);
-  });
+  s.cameras.main.shake(80, 0.0025);
 }
-/** 버프 지속 중 발밑의 얇은 기류 윤곽. 씬·버프마다 하나만 만들고 스스로 따라다님 */
+/** 버프 지속 표시. 씬·버프마다 하나만 만들고 스스로 따라다님. 천살: 발밑 윤곽 + 불씨 / 팔문: 은은한 청금 도트만 */
 const buffRings = new WeakMap<Battle, Set<string>>();
 function buffTrail(s: Battle, id: string) {
   const made = buffRings.get(s) ?? new Set<string>();
   if (!((s.skillBuffs[id]?.on ?? 0) > 0) || made.has(id)) return;
   buffRings.set(s, made.add(id));
-  const red = id === 'cheonsal_aura', g = s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.25);
-  for (const [color, rx, from] of [[red ? 0x8a0c24 : 0x48c8ff, 19, 0], [red ? 0xc02038 : 0xffd35a, 24, Math.PI]] as const) {
-    g.lineStyle(1.5, color, 0.85);
-    for (const off of [0, Math.PI]) g.beginPath().arc(0, 0, rx, from + off, from + off + 2.2).strokePath();
-  }
-  const box = s.add.container(s.hero.x, s.hero.y + HERO_FOOT, [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.25);
-  // 천살: 발밑에서 피어오르는 불씨 / 팔문: 맑은 청금 기류 입자 + 얇은 이중 역장 윤곽
-  if (!red) g.lineStyle(1, 0x8fe0ff, 0.55).strokeCircle(0, 0, 29).lineStyle(1, 0xffe08a, 0.45).strokeCircle(0, 0, 33);
-  let next = 0, n = 0, px0 = s.hero.x, py0 = s.hero.y, wake = 0;
-  // 팔문: 주인공 뒤에서 천천히 도는 얇은 청금 기류 막
-  const veilFx = !red && s.textures.exists('pfx_gate_aura') ? s.add.sprite(s.hero.x, s.hero.y + HERO_FOOT, 'pfx_gate_aura').setOrigin(0.5, 0.848).setScale(1.3).setAlpha(0.38) : undefined;
-  if (veilFx) { safePlay(veilFx, 'pfx_gate_aura'); veilFx.anims.timeScale = 0.5; }
-  const follow = () => {
-    const on = (s.skillBuffs[id]?.on ?? 0) > 0, dx = s.hero.x - px0, dy = s.hero.y - py0;
-    px0 = s.hero.x; py0 = s.hero.y;
-    veilFx?.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setDepth(s.hero.depth - 0.002).setVisible(on);
-    // 이동·대시 중에는 진행 반대쪽으로 청금 잔상 입자를 흘림
-    const step = Math.hypot(dx, dy);
-    if (!red && on && step > 0.5 && s.time_ >= wake) {
-      wake = s.time_ + 0.04;
-      for (let i = 0; i < (step > 5 ? 4 : 2); i++) px(s, s.hero.x + Phaser.Math.Between(-9, 9), s.hero.y + Phaser.Math.Between(-10, 18), i % 2 ? 0xffe07a : 0x8fd0ff, -dx / step * 24, -dy / step * 24, 340, 2 + i % 2)?.setDepth(s.hero.depth - 0.001);
+  const red = id === 'cheonsal_aura';
+  let g: Phaser.GameObjects.Graphics | undefined, box: Phaser.GameObjects.Container | undefined;
+  if (red) {
+    g = s.add.graphics();
+    for (const [color, rx, from] of [[0x8a0c24, 19, 0], [0xc02038, 24, Math.PI]] as const) {
+      g.lineStyle(1.5, color, 0.85);
+      for (const off of [0, Math.PI]) g.beginPath().arc(0, 0, rx, from + off, from + off + 2.2).strokePath();
     }
-    if ((s.skillBuffs[id]?.on ?? 0) > 0 && s.time_ >= next) {
-      next = s.time_ + 0.11; n++;
+    box = s.add.container(s.hero.x, s.hero.y + HERO_FOOT, [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.25);
+  }
+  let next = 0, n = 0;
+  const follow = () => {
+    const on = (s.skillBuffs[id]?.on ?? 0) > 0;
+    if (on && s.time_ >= next) {
+      next = s.time_ + (red ? 0.11 : 0.16); n++;
       const a = n * 2.39996, x = s.hero.x + Math.cos(a) * 22, y = s.hero.y + HERO_FOOT + Math.sin(a) * 22 * GROUND_SQUASH;
       const color = red ? (n % 2 ? 0xc01830 : 0x5a0614) : (n % 2 ? 0x8fe0ff : 0xffe08a);
-      px(s, x, y, color, Math.sin(a * 3) * 6, -(red ? 26 : 20), 480, 2 + n % 2)?.setDepth(DEPTH_GROUND_FX + 0.4);
+      px(s, x, y, color, Math.sin(a * 3) * 6, -(red ? 26 : 18), 480, red ? 2 + n % 2 : 2)?.setDepth(DEPTH_GROUND_FX + 0.4);
     }
-    box.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setVisible((s.skillBuffs[id]?.on ?? 0) > 0);
-    g.rotation = s.time_ * (red ? -2 : 2);
+    box?.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setVisible(on);
+    if (g) g.rotation = -2 * s.time_;
   };
   s.events.on('update', follow);
   s.events.once('shutdown', () => { s.events.off('update', follow); buffRings.delete(s); });
@@ -753,7 +732,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
     s.swing(dir);
     bloodSea(s, dir, dmg, range, st.count);
   } else if (id === 'ice_dragon') {
-    s.swing(dir); sfx('ice_dragon');
+    s.swing(dir); sfx('ice_cast');
     // 가운데 빙룡은 빙주 11~14개, 추가 빙룡은 8개(객체 수 절약)
     const main = Math.min(14, 11 + Math.floor((o.level - 1) / 2));
     for (let i = 0; i < st.count; i++) { const off = i - (st.count - 1) / 2; dragon(s, dir + off * 0.35, dmg, range, 68 * st.area, i === Math.floor((st.count - 1) / 2) ? main : 8); }
