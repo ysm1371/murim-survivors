@@ -102,12 +102,12 @@
   "req": "ice",
   "info": "창천검기가 감도는 명문 대연무장\n보스: 무림맹주 남궁천",
   "talk": "stage5",
-  "hpMult": 4.6,
+  "hpMult": 3.6,
   "atkMult": 2.85,
   "speedMult": 1.34,
   "rate": 2.55,
   "boss": {
-   "hp": 2.6,
+   "hp": 2.2,
    "atk": 2.4,
    "tempo": 1.38
   }
@@ -119,12 +119,12 @@
   "req": "ice",
   "info": "매화가 만개한 험준한 절정, 검흔 가득한 수련장\n보스: 정파제일검 매화검존 백청",
   "talk": "stage6",
-  "hpMult": 5.2,
+  "hpMult": 3.6,
   "atkMult": 3.1,
   "speedMult": 1.38,
   "rate": 2.65,
   "boss": {
-   "hp": 3.0,
+   "hp": 2.2,
    "atk": 2.6,
    "tempo": 1.42
   }
