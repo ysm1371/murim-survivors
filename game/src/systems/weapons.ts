@@ -355,13 +355,29 @@ function cheonsalBurst(s: Battle, x: number, fy: number, r: number) {
   }
   s.cameras.main.shake(130, 0.006);
 }
-/** 팔문둔갑·파천 발동: 청금 역장 파문 + 지면 먼지 + 8방위(팔문) 기류 */
+/** 팔문둔갑·파천 발동 (약 0.35초): 등 뒤 후광 개폐 + 팔문 인장 점등 → 파문·먼지·8줄 기류. 모두 주인공 아래 depth */
 function gatesBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('wind_kick');
-  pfx(s, 'gate_ripple', x, fy, { w: r * 2.3, ms: 520, depth: DEPTH_GROUND_FX + 0.3 });
-  qiBlast(s, x, fy, r, 'qi_dust_azure', [0x48c8ff, 0xffd35a, 0xd8f4ff]);
-  rays(s, x, fy, r, 8, [0x48c8ff, 0xffd35a]);
-  s.cameras.main.shake(110, 0.004);
+  const sun = pfx(s, 'emperor_sun', x, fy - HERO_FOOT, { w: r * 1.3, ms: 350, depth: DEPTH_GROUND_FX + 0.5, alpha: 0.55 });
+  if (sun) {
+    const k = sun.scaleX; sun.setScale(k * 0.2);
+    s.tweens.add({ targets: sun, scaleX: k, scaleY: k, duration: 175, yoyo: true, ease: 'Cubic.easeOut' });
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, c = Math.cos(a), v = Math.sin(a) * GROUND_SQUASH;
+    const node = take(s, 'ult', () => s.add.ellipse(x + c * r * 0.35, fy + v * r * 0.35, 9, 9 * GROUND_SQUASH, 0x8fd0ff, 0.95).setStrokeStyle(1.5, 0xffe07a, 1).setDepth(DEPTH_GROUND_FX + 0.55));
+    if (!node) continue;
+    node.setScale(0);
+    s.tweens.add({ targets: node, scaleX: 1.2, scaleY: 1.2, duration: 80, ease: 'Back.easeOut' });
+    s.tweens.add({ targets: node, x: x + c * r, y: fy + v * r, delay: 100, duration: 180, ease: 'Cubic.easeOut' });
+    s.tweens.add({ targets: node, alpha: 0, delay: 260, duration: 90, onComplete: () => node.destroy() });
+  }
+  s.later(0.1, () => {
+    pfx(s, 'gate_ripple', x, fy, { w: r * 2.3, ms: 520, depth: DEPTH_GROUND_FX + 0.3 });
+    qiBlast(s, x, fy, r, 'qi_dust_azure', [0x48c8ff, 0xffd35a, 0xd8f4ff]);
+    rays(s, x, fy, r, 8, [0x48c8ff, 0xffd35a]);
+    s.cameras.main.shake(110, 0.004);
+  });
 }
 /** 버프 지속 중 발밑의 얇은 기류 윤곽. 씬·버프마다 하나만 만들고 스스로 따라다님 */
 const buffRings = new WeakMap<Battle, Set<string>>();
@@ -377,8 +393,20 @@ function buffTrail(s: Battle, id: string) {
   const box = s.add.container(s.hero.x, s.hero.y + HERO_FOOT, [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.25);
   // 천살: 발밑에서 피어오르는 불씨 / 팔문: 맑은 청금 기류 입자 + 얇은 이중 역장 윤곽
   if (!red) g.lineStyle(1, 0x8fe0ff, 0.55).strokeCircle(0, 0, 29).lineStyle(1, 0xffe08a, 0.45).strokeCircle(0, 0, 33);
-  let next = 0, n = 0;
+  let next = 0, n = 0, px0 = s.hero.x, py0 = s.hero.y, wake = 0;
+  // 팔문: 주인공 뒤에서 천천히 도는 얇은 청금 기류 막
+  const veilFx = !red && s.textures.exists('pfx_gate_aura') ? s.add.sprite(s.hero.x, s.hero.y + HERO_FOOT, 'pfx_gate_aura').setOrigin(0.5, 0.848).setScale(1.3).setAlpha(0.38) : undefined;
+  if (veilFx) { safePlay(veilFx, 'pfx_gate_aura'); veilFx.anims.timeScale = 0.5; }
   const follow = () => {
+    const on = (s.skillBuffs[id]?.on ?? 0) > 0, dx = s.hero.x - px0, dy = s.hero.y - py0;
+    px0 = s.hero.x; py0 = s.hero.y;
+    veilFx?.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setDepth(s.hero.depth - 0.002).setVisible(on);
+    // 이동·대시 중에는 진행 반대쪽으로 청금 잔상 입자를 흘림
+    const step = Math.hypot(dx, dy);
+    if (!red && on && step > 0.5 && s.time_ >= wake) {
+      wake = s.time_ + 0.04;
+      for (let i = 0; i < (step > 5 ? 4 : 2); i++) px(s, s.hero.x + Phaser.Math.Between(-9, 9), s.hero.y + Phaser.Math.Between(-10, 18), i % 2 ? 0xffe07a : 0x8fd0ff, -dx / step * 24, -dy / step * 24, 340, 2 + i % 2)?.setDepth(s.hero.depth - 0.001);
+    }
     if ((s.skillBuffs[id]?.on ?? 0) > 0 && s.time_ >= next) {
       next = s.time_ + 0.11; n++;
       const a = n * 2.39996, x = s.hero.x + Math.cos(a) * 22, y = s.hero.y + HERO_FOOT + Math.sin(a) * 22 * GROUND_SQUASH;
@@ -764,7 +792,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
       .sort((a, b) => dist(h.x, h.y, a.x, a.y) - dist(h.x, h.y, b.x, b.y))[0];
     const d = range * s.stats.area * 0.8;
     const x = aimed ? aimed.x : h.x + Math.cos(dir) * d, y = aimed ? footY(aimed) : h.y + HERO_FOOT + Math.sin(dir) * d;
-    thunderBlade(s, dmg, st.area * s.stats.area, st.count, dir, x, y);
+    thunderBlade(s, dmg, st.area * s.stats.area, st.count, dir, x, y, o.level);
   } else if (id === 'merge_36_swords') {
     sword36(s, dmg, st.area * s.stats.area, ([36, 39, 42, 44, 46, 48, 51, 54, 58, 62][o.level - 1] ?? 62) + s.mastery[id].hits * 6 + (o.extra ?? 0) * 2);
   } else if (id === 'flame_aura') {

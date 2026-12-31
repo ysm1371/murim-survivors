@@ -6,7 +6,7 @@ import { sfx } from './audio';
 import { FONT, view } from './screen';
 import { skin } from './costumes';
 import { knock } from './weapons';
-import { burst, debris, ghost, groundSeal, petals, px, scatter, take, pfx, cleaveLine, groundMark, shockRing } from './vfx';
+import { burst, debris, ghost, groundSeal, petals, px, scatter, take, pfx, cleaveLine, groundMark, shockRing, blade } from './vfx';
 import MERGES from '../data/merges.json';
 import { bodyY, flat, footY, HERO_FOOT, GROUND_SQUASH, FALL_ORIGIN_Y, DEPTH_GROUND_FX, depthAt } from './ground';
 
@@ -433,12 +433,37 @@ function blossomFall(s: Battle, x0: number, y0: number, R: number, n: number, se
   });
 }
 
+/** 작은 꽃잎 사이로 천천히 돌며 내려오는 미니 매화 송이 */
+function miniBlossoms(s: Battle, x0: number, y0: number, R: number, n: number, sec: number) {
+  for (let i = 0; i < n; i++) s.later(i * sec / n, () => {
+    const a = i * 2.39996 + 1, d = R * Math.sqrt(Math.random()), w = Phaser.Math.Between(14, 22);
+    const x = x0 + Math.cos(a) * d, y = y0 + Math.sin(a) * d * GROUND_SQUASH - Phaser.Math.Between(50, 100);
+    const p = take(s, 'px', () => s.add.image(x, y, 'vfx_plum_finish_qi').setDepth(6.9));
+    if (!p) return;
+    const ms = Phaser.Math.Between(900, 1300);
+    p.setDisplaySize(w, w).setAlpha(0.95);
+    s.tweens.add({ targets: p, x: x + Phaser.Math.Between(-18, 18), y: y + Phaser.Math.Between(45, 80), angle: i % 2 ? 220 : -220, duration: ms, onComplete: () => p.destroy() });
+    s.tweens.add({ targets: p, alpha: 0, delay: ms * 0.7, duration: ms * 0.3 });
+  });
+}
+
+/** 피니시: 속이 비치는 윤곽 매화가 빠르게 피었다가 흩어짐 */
+function qiBlossom(s: Battle, x: number, y: number, scale: number) {
+  const v = veil(s, x, y + HERO_FOOT, 7.3, 0.85);
+  const p = take(s, 'fx', () => s.add.image(x, y, 'vfx_plum_finish_qi'));
+  if (!p) return;
+  p.setScale(0.45 * scale).setAlpha(v.alpha).setDepth(v.depth);
+  s.tweens.add({ targets: p, scaleX: 1.15 * scale, scaleY: 1.15 * scale, angle: 36, duration: 420, ease: 'Cubic.easeOut' });
+  s.tweens.add({ targets: p, alpha: 0, duration: 460, ease: 'Quad.easeIn', onComplete: () => p.destroy() });
+}
+
 /** 이십사수매화검법: 흩날리는 매화(약광역) → 4가지 자세의 그림자 연참 → 일섬 관통 + 4연쇄 매화 폭발 */
 export function plum24Swords(s: Battle, dmg: number, scale: number, targetsCount: number) {
   const x0 = s.hero.x, y0 = s.hero.y + HERO_FOOT, R = radiusOf('plum_24_swords') * scale;
   sfx('swish');
   // 1차부터 피니시 끝까지 꽃비
-  blossomFall(s, x0, y0, R, 220, 1.5);
+  blossomFall(s, x0, y0, R, 363, 1.5);
+  miniBlossoms(s, x0, y0, R, 26, 1.2);
   for (const f of insideFoot(s, x0, y0, R)) hit(s, f, dmg * 0.35, 'plum_24_swords');
 
   const marks = priorityTargets(s, 325 * scale, targetsCount).map(f => ({ f, x: f.x, y: bodyY(f) }));
@@ -505,7 +530,7 @@ export function plum24Swords(s: Battle, dmg: number, scale: number, targetsCount
         sfx(n === 3 ? 'crit' : n % 2 ? 'hit' : 'break');
         s.cameras.main.shake(n === 3 ? 90 : 45, n === 3 ? 0.004 : 0.0018);
         pfx(s, 'plum_burst', x, m.y + oy * scale, { w: w * scale, ms: 460, ...veil(s, x, fy, depthAt(fy) + 0.02 + n * 0.001) });
-        pfx(s, 'plum_bloom', m.x - ox * scale, fy, { w: w * 0.85 * scale, ms: 420, ...veil(s, x, fy, depthAt(fy) + 0.01) });
+        if (n === 3) qiBlossom(s, x, m.y + oy * scale, scale);
         petals(s, x, m.y, count, B * 1.7, PETALS, 560);
         for (const f of insideFoot(s, m.x, fy, B)) hit(s, f, dmg * mult, 'plum_24_swords');
       }));
@@ -537,6 +562,30 @@ export function emperorSword(s: Battle, dmg: number, scale: number, slashCount: 
   });
   s.tweens.add({ targets: [box, tint], alpha: { from: 0, to: 1 }, duration: 140 });
   s.later(end, () => { fade(s, box, 220); fade(s, tint, 220); });
+  // 선포: 상공에서 내려꽂히는 광선 축(캐릭터 아래 depth) + 바닥의 회전 제왕 후광
+  pfx(s, 'emperor_pillar', x0, y0, { w: R * 1.2, ms: 1100, depth: DEPTH_GROUND_FX + 0.6, alpha: 0.65 });
+  pfx(s, 'emperor_sun', x0, y0, { w: R * 1.25, h: R * 1.25 * GROUND_SQUASH, ms: end * 1000, depth: DEPTH_GROUND_FX + 0.05, alpha: 0.38 });
+  // 외곽을 빠르게 공전하는 황금·창천 검기 위성
+  for (let i = 0; i < 7; i++) {
+    const color = i % 2 ? 0x55a6eb : 0xffe07a;
+    const g = take(s, 'ult', () => s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.5));
+    if (!g) continue;
+    g.fillStyle(color, 0.35).fillEllipse(0, 0, 22, 8).fillStyle(color, 0.95).fillTriangle(-9, 0, 0, -3, 9, 0).fillTriangle(-9, 0, 0, 3, 9, 0).fillStyle(0xfff6d0, 1).fillRect(-3, -1, 6, 2);
+    let last = 0;
+    const move = (sec: number) => {
+      const a = i * Math.PI * 2 / 7 + sec * 4.2, x = x0 + Math.cos(a) * R, y = y0 + Math.sin(a) * R * GROUND_SQUASH;
+      g.setPosition(x, y).setRotation(Math.atan2(Math.cos(a) * GROUND_SQUASH, -Math.sin(a)));
+      if (sec - last > 0.05) { last = sec; px(s, x, y, color, 0, 0, 220, 3)?.setDepth(DEPTH_GROUND_FX + 0.45); }
+    };
+    move(0);
+    s.tweens.addCounter({ from: 0, to: end, duration: end * 1000, onUpdate: tw => { if (g.active) move(tw.getValue() ?? 0); }, onComplete: () => g.destroy() });
+  }
+  // 바닥으로 내리꽂히는 미세한 검기 빗줄기
+  for (let i = 0; i * 0.025 < end; i++) s.later(i * 0.025, () => {
+    const a = i * 2.39996 + 2, d = R * Math.sqrt(Math.random()), x = x0 + Math.cos(a) * d, y = y0 + Math.sin(a) * d * GROUND_SQUASH;
+    const p = take(s, 'px', () => s.add.rectangle(x, y - 70, 1, 18, i % 2 ? 0xfff6d0 : 0x55a6eb, 0.7).setOrigin(0.5, 1).setDepth(DEPTH_GROUND_FX + 0.4));
+    if (p) s.tweens.add({ targets: p, y, alpha: 0.2, duration: 150, ease: 'Quad.easeIn', onComplete: () => p.destroy() });
+  });
   // 8방위 검압 기둥: 얇고 날카로운 창천·왕금 검기 (캐릭터 아래 depth)
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4, color = i % 2 ? 0xffd35a : 0x6cd8ff, H = i % 2 ? 76 : 100;
@@ -633,6 +682,8 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
   const x0 = t ? t.x : h.x, y0 = t ? footY(t) : h.y + HERO_FOOT, LIFE = 2;
   const seal = groundMark(s, 'vfx_bagua_seal', x0, y0, R * 2, 0.65, LIFE * 1000, 1.8);
   if (seal) s.tweens.add({ targets: seal, scaleX: 1.04, scaleY: 1.04 * GROUND_SQUASH, duration: 330, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' });
+  // 진법 바로 위의 흡입 바람 소용돌이
+  pfx(s, 'wind_whirlpool', x0, y0, { w: R * 2.1, h: R * 2.1 * GROUND_SQUASH, ms: LIFE * 1000, depth: DEPTH_GROUND_FX + 0.08, alpha: 0.48 });
   // 테두리를 휘도는 옥청 바람 링
   const box = s.add.container(x0, y0).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.15);
   for (const [color, k, dir, width] of [[0x58e8b0, 1.02, 1, 3], [0xd8fff0, 0.93, 1, 1.5], [0x2aa890, 1.09, -1, 2]]) {
@@ -654,12 +705,25 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
   for (let i = 0; i < n; i++) {
     const orbit = R * (i % 2 ? 0.42 : 0.8), turn = (i % 2 ? -1 : 1) * 2.6;
     const pos = (sec: number) => { const a = i * Math.PI * 2 / n + turn * sec; return { x: x0 + Math.cos(a) * orbit, y: y0 + Math.sin(a) * orbit * GROUND_SQUASH }; };
-    const p0 = pos(0), o = pfx(s, 'tornado_jade', p0.x, p0.y, { w: 92 * scale, ms: LIFE * 1000, ...veil(s, p0.x, p0.y, depthAt(p0.y), 0.82) });
+    const p0 = pos(0), core = i % 2 === 1;
+    const o = pfx(s, core ? 'vortex_jade' : 'tornado_jade', p0.x, p0.y, { w: (core ? 88 : 92) * scale, ms: LIFE * 1000, ...veil(s, p0.x, p0.y, depthAt(p0.y), 0.82) });
+    // 발밑 옥청 회전 먼지 링
+    const dust = pfx(s, 'wind_whirlpool', p0.x, p0.y, { w: 72 * scale, ms: LIFE * 1000, depth: DEPTH_GROUND_FX + 0.2, alpha: 0.65 });
     if (o) s.tweens.addCounter({ from: 0, to: LIFE, duration: LIFE * 1000, onUpdate: tw => {
-      if (!o.active) return;
       const p = pos(tw.getValue() ?? 0);
-      o.setPosition(p.x, p.y).setDepth(veil(s, p.x, p.y, depthAt(p.y)).depth);
+      if (dust?.active) dust.setPosition(p.x, p.y);
+      if (o.active) o.setPosition(p.x, p.y).setDepth(veil(s, p.x, p.y, depthAt(p.y)).depth);
     } });
+    // 궤적을 따라 휘는 초승달 바람칼날 + 말려 올라가는 부적·잎 파편
+    for (let sec = 0.1 + i * 0.02, n2 = 0; sec < LIFE - 0.15; sec += 0.17, n2++) s.later(sec, () => {
+      const p = pos(sec), q = pos(sec + 0.05), a = Math.atan2(q.y - p.y, q.x - p.x);
+      if (dist(p.x, p.y, s.hero.x, s.hero.y + HERO_FOOT) > 56) blade(s, p.x, p.y - 16 * scale, a, 30 * scale, 58 * scale, n2 % 2 ? 0xc8fff0 : 0x6fd6be, 170);
+      const color = [0xffd966, 0x6fd6be, 0xc8fff0][(i + n2) % 3], side = n2 % 2 ? 1 : -1;
+      const leaf = take(s, 'px', () => s.add.ellipse(p.x - side * 20 * scale, p.y, 8, 4, color).setDepth(6.3));
+      if (!leaf) return;
+      s.tweens.add({ targets: leaf, x: p.x + side * 24 * scale, duration: 280, yoyo: true, ease: 'Sine.easeInOut' });
+      s.tweens.add({ targets: leaf, y: p.y - Phaser.Math.Between(60, 100) * scale, angle: side * 420, alpha: 0, duration: 560, onComplete: () => leaf.destroy() });
+    });
     for (let sec = 0.2 + i * 0.03; sec < LIFE - 0.1; sec += 0.28) s.later(sec, () => {
       const p = pos(sec);
       for (const f of insideFoot(s, p.x, p.y, 50 * scale)) {
@@ -673,40 +737,65 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
   for (let i = 0; i < blasts; i++) s.later(0.15 + i * 0.12, () => {
     const a = ORDER[i % 8] * Math.PI / 4, d2 = R * (i % 2 ? 0.35 : 0.75), r = 108 * scale;
     const x = x0 + Math.cos(a) * d2, y = y0 + Math.sin(a) * d2 * GROUND_SQUASH;
-    pfx(s, 'tornado_jade', x, y, { w: r, ms: 420, ...veil(s, x, y, depthAt(y), 0.85) });
+    pfx(s, i % 2 ? 'vortex_jade' : 'tornado_jade', x, y, { w: r, ms: 420, ...veil(s, x, y, depthAt(y), 0.85) });
     scatter(s, x, y, [0x58e8b0, 0xffd966, 0xd8fff0], 8, r, 300);
     sfx('wind_kick'); s.cameras.main.shake(70, 0.0025);
     for (const f of insideFoot(s, x, y, r)) hit(s, f, dmg * 0.95, 'bagua_array');
   });
 }
 
-/** 혼원벽력도: 하향 강타 → 낙뢰 6~10발 릴레이(발마다 개별 폭발·판정) → 마지막에 강넉백 */
-export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: number, dir: number, x: number, y: number) {
-  s.swing(dir); sfx('swing');
-  const R = radiusOf('thunder_blade') * scale, k = scale, flip = Math.cos(dir) < 0;
-  burst(s, 'heavy-cleave', x, y - 34 * k, { scale: 1.875 * k, flip, speed: 1.8, ms: 300, depth: 7.35 })?.setOrigin(0.46, 0.62);
-  pfx(s, 'blade_cleave', x - Math.cos(dir) * 40 * k, y - 30 * k, { w: 190 * k, ms: 320, flip, ...veil(s, x, y, 7.3) });
-  s.later(0.13, () => {
-    sfx('thunder_big'); s.stopT = Math.max(s.stopT, 0.06); s.cameras.main.shake(260, 0.016);
-    pfx(s, 'ground_slam', x, y, { w: R * 2.1, ms: 600, depth: DEPTH_GROUND_FX + 0.2 });
-    debris(s, x, y, 22, R * 1.1);
-    for (const f of insideFoot(s, x, y, R)) hit(s, f, dmg * 0.8, 'thunder_blade');
-  });
+/** 혼원벽력도: 레벨에 따라 1~3연속 내려찍기, 타격마다 낙뢰 연쇄. 낙뢰 총수는 유지하고 타격별로 나눔 */
+export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: number, dir: number, x: number, y: number, level: number) {
+  const data = MERGES.find(m => m.id === 'thunder_blade')!.slams!;
+  const tier = level >= 6 ? 2 : level >= 3 ? 1 : 0, mults = data[tier], count = mults.length, gap = tier === 2 ? 0.2 : 0.22;
+  const R = radiusOf('thunder_blade') * scale, k = scale, flip = Math.cos(dir) < 0, side = flip ? -1 : 1;
+  // [전진 거리, 좌우 거리] (R 비율). 3연격: 좌전방 → 우전방 → 정면 막타
+  const PLACE = [[[0, 0]], [[0, 0], [0.45, 0]], [[0, -0.45], [0, 0.45], [0.3, 0]]][tier];
+  // 낙뢰 배분: 3연격은 막타가 절반
+  const share = tier === 2 ? [Math.floor(bolts / 4), Math.floor(bolts / 4)] : tier === 1 ? [Math.floor(bolts / 2)] : [];
+  share.push(bolts - share.reduce((a, b) => a + b, 0));
   // [거리(R 비율), 조준 방향 기준 각도]
   const SPOT = [[0, 0], [0.9, -0.5], [0.45, 1.3], [0.95, 0.45], [0.5, -1.6], [0.85, 1.1], [0.25, 2.6], [0.4, -0.6], [0.3, -2.6], [0.35, 0.3]];
-  for (let i = 0; i < bolts; i++) s.later(0.16 + i * 0.045, () => {
-    const [q, off] = SPOT[i % SPOT.length], bx = x + Math.cos(dir + off) * q * R, by = y + Math.sin(dir + off) * q * R * GROUND_SQUASH;
-    const size = 0.85 + (i % 3) * 0.15;
-    sfx((['thunder', 'break', 'crit', 'hit'] as const)[i % 4]); s.cameras.main.shake(60, 0.006);
-    pfx(s, 'thunder_bolt', bx, by, { w: 190 * k * size, ms: 340, flip: !!(i % 2), ...veil(s, bx, by, 7.2) });
-    pfx(s, 'thunder_pop', bx, by - 14 * k, { w: 108 * k * size, ms: 360, flip: !!(i % 2), ...veil(s, bx, by, 7.25) });
-    pfx(s, 'thunder_clap', bx, by, { w: R * 1.05 * size, ms: 360, ...veil(s, bx, by, 7.15, 0.75) });
-    scatter(s, bx, by - 8, [0xfff0b8, 0xffc830, 0xffffff], 7, 60 * k, 260);
-    debris(s, bx, by, 5, R * 0.3);
-    for (const f of insideFoot(s, bx, by, R * 0.48)) hit(s, f, dmg * 0.28, 'thunder_blade');
+  const points = PLACE.map(([f, l]) => ({ x: x + (Math.cos(dir) * f - Math.sin(dir) * l) * R, y: y + (Math.sin(dir) * f + Math.cos(dir) * l) * R * GROUND_SQUASH }));
+  let spot = 0, done = 0;
+  points.forEach((p, n) => {
+    const last = n === count - 1, big = count === 1 ? 1 : last ? 1.25 : 0.9, t0 = n * gap, first = spot;
+    spot += share[n];
+    s.later(t0, () => {
+      s.swing(dir); sfx('swing');
+      burst(s, 'heavy-cleave', p.x, p.y - 34 * k, { scale: 1.875 * k * big, flip, speed: 1.8, ms: 300, depth: 7.35 })?.setOrigin(0.46, 0.62);
+      pfx(s, 'blade_cleave', p.x - Math.cos(dir) * 40 * k, p.y - 30 * k, { w: 190 * k * big, ms: 320, flip, ...veil(s, p.x, p.y, 7.3) });
+    });
+    s.later(t0 + 0.07, () => {
+      const w = 250 * k * big;
+      // 시트의 착탄점은 원점에서 앞쪽으로 폭의 0.15
+      pfx(s, 'thunder_smash', p.x - side * w * 0.15, p.y, { w, ms: 520, flip, ...veil(s, p.x, p.y, 7.28) });
+    });
+    s.later(t0 + 0.13, () => {
+      sfx('thunder_big'); s.stopT = Math.max(s.stopT, last ? 0.07 : 0.04); s.cameras.main.shake(last ? 280 : 160, last ? 0.016 : 0.01);
+      pfx(s, 'ground_slam', p.x, p.y, { w: R * 2.1 * (count === 1 ? 1 : big * 0.85), ms: 600, depth: DEPTH_GROUND_FX + 0.2 });
+      if (tier === 2 && last) pfx(s, 'thunder_quake', p.x, p.y, { w: R * 2.6, ms: 1000, flip, depth: DEPTH_GROUND_FX + 0.3 });
+      debris(s, p.x, p.y, last ? 24 : 14, R * 1.1 * big);
+      for (const f of insideFoot(s, p.x, p.y, R)) hit(s, f, dmg * mults[n], 'thunder_blade');
+    });
+    for (let i = 0; i < share[n]; i++) {
+      const at = t0 + 0.16 + i * 0.045;
+      done = Math.max(done, at);
+      s.later(at, () => {
+        const j = first + i, [q, off] = SPOT[j % SPOT.length], bx = p.x + Math.cos(dir + off) * q * R, by = p.y + Math.sin(dir + off) * q * R * GROUND_SQUASH;
+        const size = (0.85 + (j % 3) * 0.15) * (tier === 2 && last ? 1.2 : 1);
+        sfx((['thunder', 'break', 'crit', 'hit'] as const)[j % 4]); s.cameras.main.shake(60, 0.006);
+        pfx(s, 'thunder_bolt', bx, by, { w: 190 * k * size, ms: 340, flip: !!(j % 2), ...veil(s, bx, by, 7.2) });
+        pfx(s, 'thunder_pop', bx, by - 14 * k, { w: 108 * k * size, ms: 360, flip: !!(j % 2), ...veil(s, bx, by, 7.25) });
+        pfx(s, 'thunder_clap', bx, by, { w: R * 1.05 * size, ms: 360, ...veil(s, bx, by, 7.15, 0.75) });
+        scatter(s, bx, by - 8, [0xfff0b8, 0xffc830, 0xffffff], 7, 60 * k, 260);
+        debris(s, bx, by, 5, R * 0.3);
+        for (const f of insideFoot(s, bx, by, R * 0.48)) hit(s, f, dmg * 0.28, 'thunder_blade');
+      });
+    }
   });
   // 낙뢰가 끝난 뒤에 밀어내야 연쇄 타격이 빗나가지 않음
-  s.later(0.18 + bolts * 0.045, () => {
-    for (const f of insideFoot(s, x, y, R)) { const a = Math.atan2(footY(f) - y, f.x - x); knock(f, Math.cos(a), Math.sin(a), 0.3, 520); }
+  s.later(done + 0.04, () => {
+    for (const f of insideFoot(s, x, y, R * 1.3)) { const a = Math.atan2(footY(f) - y, f.x - x); knock(f, Math.cos(a), Math.sin(a), 0.3, 520); }
   });
 }
