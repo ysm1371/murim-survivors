@@ -16,6 +16,11 @@ export function drawMarks(floor: Phaser.GameObjects.Graphics, marks: Mark[], tim
       floor.strokeEllipse(m.x, m.y, m.r * 2, m.r * 2 * GROUND_SQUASH).strokeEllipse(m.x, m.y, m.inner! * 2, m.inner! * 2 * GROUND_SQUASH);
     } else if ((m.ice || m.flat) && m.kind === 'circle') {
       floor.fillEllipse(m.x, m.y, m.r * 2, m.r * 2 * GROUND_SQUASH).strokeEllipse(m.x, m.y, m.r * 2, m.r * 2 * GROUND_SQUASH);
+    } else if (m.kind === 'fan' && m.mob) {
+      // 잡몹·정예 베기 예고: 48분할 원호, 옅은 단색 + 얇은 외곽선
+      const pts = [new Phaser.Math.Vector2(m.x, m.y)];
+      for (let i = 0; i <= 48; i++) { const a = m.ang - m.arc / 2 + m.arc * i / 48; pts.push(new Phaser.Math.Vector2(m.x + Math.cos(a) * m.r, m.y + Math.sin(a) * m.r)); }
+      floor.fillStyle(0xff2222, 0.06 + 0.1 * (1 - m.t / m.max)).fillPoints(pts, true).lineStyle(1.2, 0xff4444, 0.45).strokePoints(pts, true);
     } else if (m.kind === 'fan') {
       floor.beginPath(); floor.moveTo(m.x, m.y); floor.arc(m.x, m.y, m.r, m.ang - m.arc / 2, m.ang + m.arc / 2); floor.closePath(); floor.fillPath(); floor.strokePath();
     } else if (m.kind === 'line') {

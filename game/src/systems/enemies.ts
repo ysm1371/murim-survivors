@@ -11,7 +11,7 @@ import { difficulty } from './levels';
 import W from '../data/waves.json';
 import { depthAt, footY, HERO_FOOT, GROUND_SQUASH, DEPTH_GROUND_FX } from './ground';
 import { addChill } from './stages/icePlains';
-import { px, take } from './vfx';
+import { playVfx, px, take } from './vfx';
 import { iceSpikes } from './iceFx';
 import { sfx } from './audio';
 import { rollElite, type EliteTier } from './elite';
@@ -77,13 +77,8 @@ function spikeCast(s: Battle, c: SpikeCast, atk: number, vx: number, vy: number)
 /** 남궁 호법 베기: 창천·황금 부채꼴 검기. (x, y)는 발밑 좌표, 점프 체공 중에는 회피 */
 function cleaveStrike(s: Battle, c: Cleave, x: number, y: number, a: number, atk: number) {
   const arc = Phaser.Math.DegToRad(c.arc);
-  const g = s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.2);
-  for (const [k, color, alpha] of [[1, 0x2a8ce0, 0.55], [0.72, 0xffd35a, 0.5]]) g.fillStyle(color, alpha).slice(x, y, c.radius * k, a - arc / 2, a + arc / 2).fillPath();
-  s.tweens.add({ targets: g, alpha: 0, delay: 100, duration: 240, onComplete: () => g.destroy() });
-  for (const [r, color] of [[0.92, 0x6cd8ff], [0.7, 0xffe49c]] as const) for (let i = 0; i <= 8; i++) {
-    const b = a - arc / 2 + arc * i / 8;
-    px(s, x + Math.cos(b) * c.radius * r, y + Math.sin(b) * c.radius * r, color, Math.cos(b) * 30, Math.sin(b) * 30, 300, 4)?.setDepth(6);
-  }
+  // 타격 몸체는 도트 참격 1회. 도형 부채꼴·점 호는 그리지 않음
+  playVfx(s, 'slash', x, y - 10, c.radius * 0.65, a)?.setTint(0xffa090);
   sfx('blood_slash');
   const dx = s.hero.x - x, dy = s.hero.y + HERO_FOOT - y;
   if (s.air <= 0 && Math.hypot(dx, dy) <= c.radius && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - a)) <= arc / 2) s.hurt(c.damage * E.mobDamage * atk);

@@ -135,6 +135,9 @@ export default class Battle extends Phaser.Scene {
     this.events.once('shutdown', () => { view.battle = false; queueMicrotask(turn); });
     const m = D.map;
     this.add.tileSprite(0, 0, m, m, stage.tile).setOrigin(0);
+    // 남궁·화산 바닥: 중간색을 16% 덮어 줄눈과 돌면의 대비를 누름
+    const veil = ({ tile_namgung: 0x46505e, tile_hwasan: 0x5c5456 } as Record<string, number>)[stage.tile];
+    if (veil !== undefined) this.add.rectangle(0, 0, m, m, veil, 0.16).setOrigin(0);
     this.wells = this.training ? [] : createWells(this, stage.id);
     this.pillarWait = [];
     this.pillars = this.training ? [] : createPillars(this, this.wells);

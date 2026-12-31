@@ -27,7 +27,7 @@ const SOLID: Record<string, [string, number, [number, number][]][]> = {
     ['deco_canyon_rock', 20, [[0.35, 17], [0.65, 17]]], ['deco_canyon_pine', 20, [[0.45, 14]]]],
   battlefield: [['deco_blood_palisade', 1, LONG], ['deco_blood_barricade_guard', 1, LONG], ['deco_blood_stele', 1, [[0.3, 16], [0.55, 15]]], ['deco_blood_tree', 1, [[0.62, 15]]]],
 };
-/** 규칙 D: 5·6지역 프롭은 받침·바닥이 그려져 있어 타원 그림자 없음. 2지역 그림자 [폭 대비 x, 밑에서 올린 높이 비율, 폭 비율]. 지면이 그려진 프롭(3지역)은 없음 */
+/** 5·6지역 접지 그림자는 contact()에서 그림. 2지역 그림자 [폭 대비 x, 밑에서 올린 높이 비율, 폭 비율]. 지면이 그려진 프롭(3지역)은 없음 */
 const SHADE: Record<string, [number, number, number][]> = {
   deco_canyon_wall: [[0.5, 0.12, 0.72]], deco_canyon_barricade: [[0.5, 0.14, 0.62]], deco_canyon_outpost: [[0.5, 0.13, 0.68]], deco_canyon_rock: [[0.5, 0.15, 0.66]],
   deco_canyon_spikes: [[0.12, 0.17, 0.2], [0.36, 0.1, 0.22], [0.55, 0.15, 0.2], [0.72, 0.23, 0.2], [0.88, 0.31, 0.18]],
@@ -64,6 +64,24 @@ const VAULTS: Record<string, Vault[]> = {
   { key: 'deco_ice_crack_d', crack: true, circles: [[-32, 19, 15], [0, 0, 15], [32, -19, 15]] },
   ],
 };
+/** 5·6지역 프롭·장애물 표시 배율 (충돌 반경도 같이 줄임) */
+const SMALL = 0.79;
+/** 밑동 폭 / 그림 폭 (접지 그림자용 근삿값) */
+const FOOT: Record<string, number> = {
+  deco_hs_plum: 0.45, deco_hs_stele: 0.65, deco_hs_dummy: 0.5, deco_hs_lantern: 0.6, deco_hs_rack: 0.85,
+  deco_ng_pine: 0.45, deco_ng_statue: 0.7, deco_ng_brazier: 0.65, deco_ng_lantern: 0.6, deco_ng_rack: 0.85,
+};
+/** 어두운 청석 바닥에서 뜨지 않게 곱하는 남회색 */
+const TINT: Record<string, number> = { deco_ng_rail_h: 0x7c889a, deco_ng_rail_d: 0x7c889a };
+/** 납작한 접지 타원. 스프라이트 바로 아래 depth, rot은 사선 장애물용 */
+function contact(s: Phaser.Scene, x: number, y: number, w: number, depth: number, rot = 0) {
+  const c = Math.cos(rot), n = Math.sin(rot), rx = w / 2, ry = w * (rot ? 0.11 : 0.125);
+  const pts = Array.from({ length: 32 }, (_, i) => {
+    const a = i * Math.PI / 16, u = Math.cos(a) * rx, v = Math.sin(a) * ry;
+    return new Phaser.Math.Vector2(x + u * c - v * n, y + u * n + v * c);
+  });
+  s.add.graphics().setDepth(depth - 0.001).fillStyle(0x14161a, 0.38).fillPoints(pts, true);
+}
 /** 시작 지점·우물·화로에서 180px, 서로 260px 이상 띄워 통로가 막히지 않게 함 */
 function placeVaults(s: Phaser.Scene, stage: string, size: number, field: Field) {
   const VAULT = VAULTS[stage];
@@ -85,29 +103,38 @@ const SPOTS: Record<string, { key: string; min: number; max: number; gap: number
   namgung: { key: 'deco_ng_mosaic', min: 4, max: 5, gap: 520 },
   hwasan: { key: 'deco_hs_petals', min: 6, max: 8, gap: 260 },
 };
-/** 사선 벽 조각 간격 [x, y] (그림이 오른쪽 아래로 흐름) */
-const SLANT: Record<string, [number, number]> = { deco_ng_wall_d: [108, 45], deco_ng_rail_d: [108, 48], deco_hs_rock_d: [108, 36], deco_hs_rail_d: [108, 50] };
+/** [장애물, 이어 놓는 수]. 사선(_d)은 늘 1개, 가로(_h)는 최대 2개. 남궁은 청기와 담장 위주 */
+const PLAN: Record<string, [string, number][]> = {
+  namgung: [['deco_ng_wall_h', 2], ['deco_ng_wall_d', 1], ['deco_ng_rail_h', 1], ['deco_ng_wall_h', 1], ['deco_ng_rail_d', 1]],
+  hwasan: [['deco_hs_rock_h', 2], ['deco_hs_rail_d', 1], ['deco_hs_rail_h', 1], ['deco_hs_rock_d', 1], ['deco_hs_rock_h', 1]],
+};
 const overlap = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
 const touches = (r: Rect, c: Obstacle) => Math.hypot(Math.max(0, Math.abs(c.x - r.x) - r.w / 2), Math.max(0, Math.abs(c.y - r.y) - r.h / 2)) < c.r + 8;
 
-/** 벽 3~4세트: 세트 간 380px, 중앙 220px·우물 180px 비움. 모든 조각은 점프·대시 돌파 가능 */
+/** 벽 세트 간 380px, 사선끼리 420px, 중앙 220px·우물 180px 비움. 모든 조각은 점프·대시 돌파 가능 */
 function placeWalls(s: Phaser.Scene, stage: string, size: number, field: Field) {
-  const rnd = new Phaser.Math.RandomDataGenerator([`wall_${stage}`]), want = rnd.between(3, 4);
-  const wells = [...field.list], done: { x: number; y: number }[] = [], rects: Rect[] = [];
-  for (let t = 0, sets = 0; t < 2000 && sets < want; t++) {
-    const v = VAULTS[stage][sets % VAULTS[stage].length], n = rnd.between(2, 3), frame = s.textures.getFrame(v.key);
-    const [dx, dy] = SLANT[v.key] ?? [frame.width, 0];
-    const x = rnd.between(160, size - 160), y = rnd.between(160, size - 160);
-    const pieces = Array.from({ length: n }, (_, i) => ({ x: x + dx * i, y: y + dy * i }));
-    const circles = pieces.flatMap(p => v.circles.map(([cx, cy, r]) => ({ x: p.x + cx, y: p.y + cy, r, vault: true })));
-    if (pieces.some(p => p.x > size - 160 || p.y > size - 160 || done.some(o => Math.hypot(o.x - p.x, o.y - p.y) < 380))) continue;
-    if (circles.some(c => Math.hypot(c.x - size / 2, c.y - size / 2) - c.r < 220 || wells.some(o => Math.hypot(c.x - o.x, c.y - o.y) - c.r < 180))) continue;
-    sets++;
-    circles.forEach(c => field.add(c));
-    for (const p of pieces) {
-      done.push(p);
-      rects.push({ x: p.x, y: p.y, w: frame.width, h: frame.height });
-      s.add.image(p.x, p.y, v.key).setDepth(depthAt(p.y + 8));
+  const rnd = new Phaser.Math.RandomDataGenerator([`wall_${stage}`]);
+  const wells = [...field.list], done: { x: number; y: number; d: boolean }[] = [], rects: Rect[] = [];
+  for (const [key, n] of PLAN[stage]) {
+    const v = VAULTS[stage].find(e => e.key === key)!, frame = s.textures.getFrame(key), d = key.endsWith('_d');
+    const w = frame.width * SMALL, h = frame.height * SMALL;
+    for (let t = 0; t < 600; t++) {
+      const x = rnd.between(160, size - 160), y = rnd.between(160, size - 160);
+      const pieces = Array.from({ length: n }, (_, i) => ({ x: x + w * 0.88 * i, y }));
+      const circles = pieces.flatMap(p => v.circles.map(([cx, cy, r]) => ({ x: p.x + cx * SMALL, y: p.y + cy * SMALL, r: r * SMALL, vault: true })));
+      if (pieces.some(p => p.x > size - 160 || done.some(o => Math.hypot(o.x - p.x, o.y - p.y) < (d && o.d ? 420 : 380)))) continue;
+      if (circles.some(c => Math.hypot(c.x - size / 2, c.y - size / 2) - c.r < 220 || wells.some(o => Math.hypot(c.x - o.x, c.y - o.y) - c.r < 180))) continue;
+      circles.forEach(c => field.add(c));
+      for (const p of pieces) {
+        const depth = depthAt(p.y + 8 * SMALL);
+        done.push({ ...p, d });
+        rects.push({ x: p.x, y: p.y, w, h });
+        // 사선은 충돌 원 줄기(-34,-12 → 34,20)를 따라 눕힘
+        if (d) contact(s, p.x, p.y + 18 * SMALL, w * 0.9, depth, Math.atan2(32, 68));
+        else contact(s, p.x, p.y + h / 2 - 3, w * 0.9, depth);
+        s.add.image(p.x, p.y, key).setScale(SMALL).setDepth(depth).setTint(TINT[key] ?? 0xffffff);
+      }
+      break;
     }
   }
   return rects;
@@ -164,12 +191,14 @@ function remaster(s: Phaser.Scene, stage: string, size: number, field: Field, no
     if (rnd.frac() > (open ? (stage === 'hwasan' ? 0.34 : 0.4) : 0.65)) return;
     let r = rnd.frac() * total;
     const [key, , base] = list.find(e => (r -= e[1]) < 0) ?? list[0];
-    const flip = rnd.frac() < 0.5, { width, height } = s.textures.getFrame(key);
-    const circles = base.map(([f, R]) => ({ x: x + (f - 0.5) * width * (flip ? -1 : 1), y: y - R * 0.8, r: R }));
+    const flip = rnd.frac() < 0.5, frame = s.textures.getFrame(key), k = open ? SMALL : 1;
+    const width = frame.width * k, height = frame.height * k;
+    const circles = base.map(([f, R]) => ({ x: x + (f - 0.5) * width * (flip ? -1 : 1), y: y - R * k * 0.8, r: R * k }));
     if (circles.some(c => Math.hypot(c.x - size / 2, c.y - size / 2) - c.r < 130 || field.list.some(o => Math.hypot(c.x - o.x, c.y - o.y) - c.r - o.r < (open ? 70 : 40)))) return;
     if (used.some(r => overlap(r, { x, y: y - height / 2, w: width, h: height }))) return;
     circles.forEach(c => field.add(c));
-    s.add.image(x, y, key).setOrigin(0.5, 1).setFlipX(flip).setDepth(depthAt(circles[0].y));
+    s.add.image(x, y, key).setOrigin(0.5, 1).setScale(k).setFlipX(flip).setDepth(depthAt(circles[0].y));
+    if (open) { contact(s, x, y - 2, width * FOOT[key] * 0.9, depthAt(circles[0].y)); used.push({ x, y: y - height / 2, w: width, h: height }); }
     for (const [f, lift, w] of SHADE[key] ?? []) shade.fillEllipse(x + (f - 0.5) * width * (flip ? -1 : 1), y - height * lift, width * w, width * w * 0.2);
   });
   return field;

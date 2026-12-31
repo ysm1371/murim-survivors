@@ -40,13 +40,6 @@ function flashSlash(s: Battle, o: Owned) {
   const m = MERGES.find(m => m.id === 'meteor_flash')!, st = mergeStats(m, o, s.mastery[m.id].hits), len = D.player.dashDistance * 1.45, a = s.face.angle(), x0 = s.hero.x, y0 = s.hero.y;
   const dx = Math.cos(a) * len, dy = Math.sin(a) * len;
   slashCombo(s, a, st.damage, st.area);
-  // 쾌검 잔선: 판정 폭(반폭 62px) 안쪽에 얇은 3줄
-  const half = 62 * st.area * s.stats.area;
-  for (const [side, w, color] of [[-0.8, 1.5, 0x9fe4ff], [0, 2, 0xffffff], [0.8, 1.5, 0x9fe4ff]]) {
-    const line = s.add.rectangle(x0 - Math.sin(a) * half * side, y0 + Math.cos(a) * half * side, len, w, color)
-      .setOrigin(0, 0.5).setRotation(a).setBlendMode('ADD').setDepth(6).setAlpha(0.8);
-    s.tweens.add({ targets: line, alpha: 0, duration: 160, onComplete: () => line.destroy() });
-  }
   for (const f of [...s.foes.getChildren()] as Sprite[]) {
     const k = Phaser.Math.Clamp(((f.x - x0) * dx + (bodyY(f) - y0) * dy) / (len * len), 0, 1);
     if (Phaser.Math.Distance.Between(x0 + dx * k, y0 + dy * k, f.x, bodyY(f)) > 62 * st.area * s.stats.area) continue;
