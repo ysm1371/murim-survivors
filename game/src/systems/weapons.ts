@@ -8,7 +8,7 @@ import FX from '../data/fx.json';
 import MERGES from '../data/merges.json';
 import { safePlay } from './anim';
 import { fx, hit } from './damage';
-import { blade, burst, ember, ghost, petals, playVfx, px, scatter, spindle, take, pfx, cleaveLine, groundMark, shockRing } from './vfx';
+import { blade, burst, ember, ghost, petals, playVfx, px, scatter, spindle, take, pfx, cleaveLine, groundMark } from './vfx';
 import { bodyY, depthAt, DEPTH_GROUND_FX, FALL_ORIGIN_Y, flat, footY, GROUND_SQUASH, HERO_FOOT } from './ground';
 import { baguaArray, emperorSword, plum24Swords, sword36, taiji, tathagata, thunderBlade } from './ultimate';
 import { triggerSkillBuff } from './combat/buffs';
@@ -324,23 +324,44 @@ function qiBlast(s: Battle, x: number, fy: number, r: number, name: 'qi_dust_cri
     px(s, x + Math.cos(a) * 14, fy + Math.sin(a) * 14 * GROUND_SQUASH, colors[i % colors.length], Math.cos(a) * d, Math.sin(a) * d * GROUND_SQUASH, 320, 3 + i % 2)?.setDepth(DEPTH_GROUND_FX + 0.4);
   }
 }
-/** 천살연기공 발동: 얇은 검붉은 충격파 1회 + 기운 입자 10개 */
+/** 발밑에서 방사형으로 쫙 뻗는 날카로운 기류 궤적 */
+function rays(s: Battle, x: number, fy: number, r: number, n: number, colors: number[], jitter = 0) {
+  for (let i = 0; i < n; i++) {
+    const a = i * Math.PI * 2 / n + (i % 2 ? jitter : -jitter * 0.5), len = r * (jitter && i % 2 ? 0.8 : 1.1);
+    const g = take(s, 'ult', () => s.add.graphics());
+    if (!g) continue;
+    g.fillStyle(colors[i % colors.length], 0.9).fillTriangle(0, 0, len * 0.55, -5, len, 0).fillTriangle(0, 0, len * 0.55, 5, len, 0).fillStyle(0xffffff, 0.55).fillRect(len * 0.3, -0.75, len * 0.5, 1.5);
+    g.setRotation(a);
+    const box = s.add.container(x, fy, [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.45);
+    g.setScale(0.15, 1);
+    s.tweens.add({ targets: g, scaleX: 1, duration: 130, ease: 'Cubic.easeOut' });
+    s.tweens.add({ targets: g, x: Math.cos(a) * r * 0.25, y: Math.sin(a) * r * 0.25, scaleY: 0.2, alpha: 0, delay: 150, duration: 230, onComplete: () => box.destroy() });
+  }
+}
+/** 천살연기공 발동: 등 뒤 일식 내공 코어 + 검붉은 먼지 + 살기 스트릭 + 회전 기파 링 (모두 주인공 아래 depth) */
 function cheonsalBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('fire_blast'); sfx('blood_slash');
-  shockRing(s, x, fy, r, 0x8a0c24, 0xff3848);
+  const core = pfx(s, 'cheonsal_core', x, fy - HERO_FOOT, { w: r * 1.35, ms: 500, depth: DEPTH_GROUND_FX + 0.5 });
+  if (core) { const k = core.scaleX; core.setScale(k * 0.2); s.tweens.add({ targets: core, scaleX: k, scaleY: k, duration: 320, ease: 'Back.easeOut' }); }
   qiBlast(s, x, fy, r, 'qi_dust_crimson', [0x5a0614, 0xc01830, 0x8a0c24]);
-  for (let i = 0; i < 10; i++) {
-    const a = i * Math.PI / 5;
-    px(s, x + Math.cos(a) * 16, fy + Math.sin(a) * 16 * GROUND_SQUASH, i % 2 ? 0xc01830 : 0x5a0614, Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45 * GROUND_SQUASH, 300, 3)?.setDepth(DEPTH_GROUND_FX + 0.3);
+  rays(s, x, fy, r, 11, [0xc01830, 0x5a0614, 0xff3848], 0.14);
+  for (const [color, k, dir] of [[0x8a0c24, 0.72, 1], [0x3a0610, 0.95, -1]]) {
+    const g = s.add.graphics().lineStyle(4, color, 0.9);
+    for (let j = 0; j < 3; j++) g.beginPath().arc(0, 0, r * k, j * 2.09, j * 2.09 + 1.5).strokePath();
+    const box = s.add.container(x, fy, [g]).setScale(0.2, 0.2 * GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.4);
+    s.tweens.add({ targets: box, scaleX: 1.1, scaleY: 1.1 * GROUND_SQUASH, duration: 320, ease: 'Cubic.easeOut' });
+    s.tweens.add({ targets: g, rotation: dir * 2.4, duration: 480 });
+    s.tweens.add({ targets: box, alpha: 0, delay: 280, duration: 200, onComplete: () => box.destroy() });
   }
-  s.cameras.main.shake(100, 0.004);
+  s.cameras.main.shake(130, 0.006);
 }
-/** 팔문둔갑·파천 발동: 청금빛 원형 역장 파동 1회 */
+/** 팔문둔갑·파천 발동: 청금 역장 파문 + 지면 먼지 + 8방위(팔문) 기류 */
 function gatesBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('wind_kick');
-  shockRing(s, x, fy, r, 0x48c8ff, 0xffd35a);
+  pfx(s, 'gate_ripple', x, fy, { w: r * 2.3, ms: 520, depth: DEPTH_GROUND_FX + 0.3 });
   qiBlast(s, x, fy, r, 'qi_dust_azure', [0x48c8ff, 0xffd35a, 0xd8f4ff]);
-  s.cameras.main.shake(90, 0.003);
+  rays(s, x, fy, r, 8, [0x48c8ff, 0xffd35a]);
+  s.cameras.main.shake(110, 0.004);
 }
 /** 버프 지속 중 발밑의 얇은 기류 윤곽. 씬·버프마다 하나만 만들고 스스로 따라다님 */
 const buffRings = new WeakMap<Battle, Set<string>>();
@@ -354,7 +375,16 @@ function buffTrail(s: Battle, id: string) {
     for (const off of [0, Math.PI]) g.beginPath().arc(0, 0, rx, from + off, from + off + 2.2).strokePath();
   }
   const box = s.add.container(s.hero.x, s.hero.y + HERO_FOOT, [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.25);
+  // 천살: 발밑에서 피어오르는 불씨 / 팔문: 맑은 청금 기류 입자 + 얇은 이중 역장 윤곽
+  if (!red) g.lineStyle(1, 0x8fe0ff, 0.55).strokeCircle(0, 0, 29).lineStyle(1, 0xffe08a, 0.45).strokeCircle(0, 0, 33);
+  let next = 0, n = 0;
   const follow = () => {
+    if ((s.skillBuffs[id]?.on ?? 0) > 0 && s.time_ >= next) {
+      next = s.time_ + 0.11; n++;
+      const a = n * 2.39996, x = s.hero.x + Math.cos(a) * 22, y = s.hero.y + HERO_FOOT + Math.sin(a) * 22 * GROUND_SQUASH;
+      const color = red ? (n % 2 ? 0xc01830 : 0x5a0614) : (n % 2 ? 0x8fe0ff : 0xffe08a);
+      px(s, x, y, color, Math.sin(a * 3) * 6, -(red ? 26 : 20), 480, 2 + n % 2)?.setDepth(DEPTH_GROUND_FX + 0.4);
+    }
     box.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setVisible((s.skillBuffs[id]?.on ?? 0) > 0);
     g.rotation = s.time_ * (red ? -2 : 2);
   };
@@ -726,7 +756,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
     s.swing(dir);
     emperorSword(s, dmg, st.area * s.stats.area, st.count);
   } else if (id === 'bagua_array') {
-    baguaArray(s, dmg, st.area * s.stats.area, st.count);
+    baguaArray(s, dmg, st.area * s.stats.area, st.count, o.level);
   } else if (id === 'thunder_blade') {
     // 수동: 조준 방향 ±30° 안의 가장 가까운 적, 없으면 조준 지점의 지면
     const aimed = !manual ? target : foes(s)

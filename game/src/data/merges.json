@@ -275,7 +275,7 @@
   "damage": 40,
   "cooldown": 5.0,
   "range": 240,
-  "radius": 188,
+  "radius": 242,
   "count": 4,
   "per": 1,
   "max": 8,
@@ -292,16 +292,16 @@
    "five_tiger_blade",
    "ganggi_mind"
   ],
-  "desc": "전방 강타 내려찍기 → 대형 벽력·지면 파쇄·강한 넉백",
+  "desc": "전방 강타 내려찍기 → 연쇄 낙뢰 폭발·지면 파쇄·강한 넉백",
   "damage": 58,
   "cooldown": 2.6,
   "range": 186,
   "radius": 169,
-  "count": 1,
+  "perLevel": 1, "count": 6,
   "per": 1,
-  "max": 3,
-  "countName": "충격파",
-  "unit": "회"
+  "max": 10,
+  "countName": "낙뢰",
+  "unit": "발"
  },
  {
   "id": "cheonsal_aura",

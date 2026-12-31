@@ -262,6 +262,14 @@ const LIST: [string, number, number][] = [
   ['pfx_qi_dust_crimson', 132, 41],
   ['pfx_qi_dust_azure', 130, 41],
   ['pfx_thunder_clap', 226, 127],
+  // vfx-impact-upgrade-04
+  ['pfx_plum_spin', 183, 67],
+  ['pfx_plum_upper', 102, 102],
+  ['pfx_plum_burst', 97, 86],
+  ['pfx_emperor_burst', 157, 90],
+  ['pfx_thunder_pop', 58, 68],
+  ['pfx_gate_ripple', 190, 91],
+  ['pfx_cheonsal_core', 133, 69],
   ['proj_ng_swordqi', 36, 36],
   ['proj_hs_swordqi', 36, 36],
 ];
@@ -333,4 +341,11 @@ export const ANIMS: [string, string, number, number, number, number][] = [
   ['pfx_qi_dust_crimson', 'pfx_qi_dust_crimson', 0, 8, 28, 0],
   ['pfx_qi_dust_azure', 'pfx_qi_dust_azure', 0, 8, 28, 0],
   ['pfx_thunder_clap', 'pfx_thunder_clap', 0, 9, 18, 0],
+  ['pfx_plum_spin', 'pfx_plum_spin', 0, 10, 18, 0],
+  ['pfx_plum_upper', 'pfx_plum_upper', 0, 10, 18, 0],
+  ['pfx_plum_burst', 'pfx_plum_burst', 0, 11, 18, 0],
+  ['pfx_emperor_burst', 'pfx_emperor_burst', 0, 10, 18, 0],
+  ['pfx_thunder_pop', 'pfx_thunder_pop', 0, 9, 18, 0],
+  ['pfx_gate_ripple', 'pfx_gate_ripple', 0, 9, 18, 0],
+  ['pfx_cheonsal_core', 'pfx_cheonsal_core', 0, 8, 18, 0],
 ];

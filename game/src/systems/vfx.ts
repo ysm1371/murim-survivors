@@ -147,7 +147,7 @@ function spark(s: Battle, x: number, y: number) {
 /* ───────── v1.3.1 도트 이펙트 공용 헬퍼 (객체 수 상한 + 자동 destroy) ───────── */
 interface Load { fx: number; ghost: number; px: number; ult: number }
 const loads = new WeakMap<Battle, Load>();
-const CAP: Load = { fx: 100, ghost: 170, px: 260, ult: 100 };
+const CAP: Load = { fx: 100, ghost: 170, px: 420, ult: 140 };
 /** 상한 안이면 만들고, 파괴될 때 자동으로 수를 되돌림 */
 export function take<T extends Phaser.GameObjects.GameObject>(s: Battle, kind: keyof Load, make: () => T): T | undefined {
   let n = loads.get(s);
@@ -281,6 +281,13 @@ const PFX = {
   qi_dust_crimson: [132, 0.5, 0.646],
   qi_dust_azure: [130, 0.5, 0.646],
   thunder_clap: [226, 0.5, 0.776],
+  plum_spin: [183, 0.432, 0.716],
+  plum_upper: [102, 0.39, 0.755],
+  plum_burst: [97, 0.557, 0.51],
+  emperor_burst: [157, 0.389, 0.544],
+  thunder_pop: [58, 0.534, 0.485],
+  gate_ripple: [190, 0.5, 0.769],
+  cheonsal_core: [133, 0.481, 0.522],
 } satisfies Record<string, [number, number, number]>;
 export interface PfxOpt { w: number; ms?: number; h?: number; rot?: number; flip?: boolean; depth?: number; alpha?: number }
 /** pfx_* 시트를 표시 폭 w로 ms 동안 재생하고 제거. 반복 시트는 ms 동안 돌다가 흐려짐 */
