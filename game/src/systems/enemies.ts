@@ -11,7 +11,7 @@ import { difficulty } from './levels';
 import W from '../data/waves.json';
 import { depthAt, footY, HERO_FOOT, GROUND_SQUASH, DEPTH_GROUND_FX } from './ground';
 import { addChill } from './stages/icePlains';
-import { px, take, pfx } from './vfx';
+import { px, take, pfx, petals } from './vfx';
 import { iceSpikes } from './iceFx';
 import { sfx } from './audio';
 import { rollElite, type EliteTier } from './elite';
@@ -58,6 +58,19 @@ export function shoot(s: Battle, x: number, y: number, a: number, speed: number,
   s.bullets.push({ o, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 6, dmg, chill });
 }
 
+/** 5·6지역 기공 몹 전용 소형 검기. 다른 지역 몹·보스 투사체는 그대로 */
+function swordQi(s: Battle, b: Battle['bullets'][number], type: string) {
+  const qi = type.startsWith('namgung') ? 'ng' : type.startsWith('hwasan') ? 'hs' : '';
+  const o = b.o as Phaser.GameObjects.Image;
+  if (!qi || !s.textures.exists(`proj_${qi}_swordqi`)) return;
+  o.setTexture(`proj_${qi}_swordqi`).clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+  o.setData('qi', qi);
+  if (qi === 'ng') {
+    const tail = s.add.rectangle(o.x, o.y, 22, 2, 0x48c8ff, 0.55).setOrigin(1, 0.5).setRotation(o.rotation).setDepth(5.9);
+    o.setData('tail', tail).once('destroy', () => tail.destroy());
+  }
+}
+
 /** 직전 프레임의 주인공 위치 (빙술사의 예측 시전용) */
 const heroAt = new WeakMap<Battle, { x: number; y: number }>();
 
@@ -101,7 +114,7 @@ export function updateEnemies(s: Battle, dt: number) {
       if (d.aim > 0) {
         speed = 0; d.aim -= dt;
         if (!seen) d.aim = 0;
-        else if (d.aim <= 0) { shoot(s, f.x, f.y, d.ang, r.speed * far, r.damage * E.mobDamage * (d.atk ?? 1)); d.cool = r.cooldown; }
+        else if (d.aim <= 0) { const n = s.bullets.length; shoot(s, f.x, f.y, d.ang, r.speed * far, r.damage * E.mobDamage * (d.atk ?? 1)); if (s.bullets.length > n) swordQi(s, s.bullets[n], d.type); d.cool = r.cooldown; }
       } else if ((d.cool -= dt) <= 0 && seen && dist < r.range * far) { d.aim = r.aim; d.ang = Math.atan2(h.y + HERO_FOOT - D.player.hurtbox.h / 2 - f.y, h.x - f.x); }
     }
     if (sp) {
@@ -195,6 +208,9 @@ export function updateBullets(s: Battle, dt: number) {
   for (const b of [...s.bullets]) {
     b.o.x += b.vx * dt; b.o.y += b.vy * dt; b.life -= dt;
     b.glow?.setPosition(b.o.x, b.o.y);
+    const o = b.o as Phaser.GameObjects.Image;
+    o.data?.values.tail?.setPosition(o.x, o.y);
+    if (o.data?.values.qi === 'hs' && (b.tick = (b.tick ?? 0) - dt) <= 0) { b.tick = 0.14; petals(s, o.x - b.vx * 0.04, o.y - b.vy * 0.04, 1, 10, [0xffc0d8], 300); }
     if (b.trail !== undefined && (b.tick = (b.tick ?? 0) - dt) <= 0) { b.tick = 0.07; px(s, b.o.x, b.o.y, b.trail, -b.vx * 0.04, -b.vy * 0.04, 240, 3); }
     const B = D.player.hurtbox;
     const touch = Math.abs(b.o.x - s.hero.x) < B.w / 2 + 3 && Math.abs(b.o.y - (s.hero.y + HERO_FOOT - B.h / 2)) < B.h / 2 + 3;

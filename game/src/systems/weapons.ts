@@ -316,10 +316,19 @@ function skySlash(s: Battle, a: number, len: number, w: number) {
     px(s, s.hero.x + c * d, s.hero.y + v * d, i % 3 ? 0x8fdcff : 0xfff0b0, -v * side * k + c * 8, c * side * k + v * 8, 260, 2 + i % 2);
   }
 }
+/** 기 폭발: 먼지·지면 파동 + 튕겨 나가는 파편 (0.32초, 주인공보다 아래 depth) */
+function qiBlast(s: Battle, x: number, fy: number, r: number, name: 'qi_dust_crimson' | 'qi_dust_azure', colors: number[]) {
+  pfx(s, name, x, fy, { w: r * 2.2, ms: 320, depth: DEPTH_GROUND_FX + 0.35, alpha: 1 });
+  for (let i = 0; i < 18; i++) {
+    const a = i * Math.PI / 9 + Math.random() * 0.2, d = r * Phaser.Math.FloatBetween(0.6, 1);
+    px(s, x + Math.cos(a) * 14, fy + Math.sin(a) * 14 * GROUND_SQUASH, colors[i % colors.length], Math.cos(a) * d, Math.sin(a) * d * GROUND_SQUASH, 320, 3 + i % 2)?.setDepth(DEPTH_GROUND_FX + 0.4);
+  }
+}
 /** 천살연기공 발동: 얇은 검붉은 충격파 1회 + 기운 입자 10개 */
 function cheonsalBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('fire_blast'); sfx('blood_slash');
   shockRing(s, x, fy, r, 0x8a0c24, 0xff3848);
+  qiBlast(s, x, fy, r, 'qi_dust_crimson', [0x5a0614, 0xc01830, 0x8a0c24]);
   for (let i = 0; i < 10; i++) {
     const a = i * Math.PI / 5;
     px(s, x + Math.cos(a) * 16, fy + Math.sin(a) * 16 * GROUND_SQUASH, i % 2 ? 0xc01830 : 0x5a0614, Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45 * GROUND_SQUASH, 300, 3)?.setDepth(DEPTH_GROUND_FX + 0.3);
@@ -330,6 +339,7 @@ function cheonsalBurst(s: Battle, x: number, fy: number, r: number) {
 function gatesBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('wind_kick');
   shockRing(s, x, fy, r, 0x48c8ff, 0xffd35a);
+  qiBlast(s, x, fy, r, 'qi_dust_azure', [0x48c8ff, 0xffd35a, 0xd8f4ff]);
   s.cameras.main.shake(90, 0.003);
 }
 /** 버프 지속 중 발밑의 얇은 기류 윤곽. 씬·버프마다 하나만 만들고 스스로 따라다님 */

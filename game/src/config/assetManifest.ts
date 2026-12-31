@@ -258,6 +258,12 @@ const LIST: [string, number, number][] = [
   ['pfx_plum_thrust', 196, 76],
   ['pfx_plum_bloom', 104, 110],
   ['pfx_mob_slash', 96, 76],
+  // vfx-polish-tuning-03
+  ['pfx_qi_dust_crimson', 132, 41],
+  ['pfx_qi_dust_azure', 130, 41],
+  ['pfx_thunder_clap', 226, 127],
+  ['proj_ng_swordqi', 36, 36],
+  ['proj_hs_swordqi', 36, 36],
 ];
 // color는 파일 로딩 실패 시의 대체 도형 색
 export const ASSETS: Asset[] = LIST.map(([key, w, h]) => ({ key, path: `custom/${key}.png`, w, h, color: '#8a6d3b' }));
@@ -324,4 +330,7 @@ export const ANIMS: [string, string, number, number, number, number][] = [
   ['pfx_plum_thrust', 'pfx_plum_thrust', 0, 5, 15, 0],
   ['pfx_plum_bloom', 'pfx_plum_bloom', 0, 11, 15, 0],
   ['pfx_mob_slash', 'pfx_mob_slash', 0, 7, 15, 0],
+  ['pfx_qi_dust_crimson', 'pfx_qi_dust_crimson', 0, 8, 28, 0],
+  ['pfx_qi_dust_azure', 'pfx_qi_dust_azure', 0, 8, 28, 0],
+  ['pfx_thunder_clap', 'pfx_thunder_clap', 0, 9, 18, 0],
 ];
