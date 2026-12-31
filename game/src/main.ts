@@ -30,7 +30,7 @@ camera.shake = function (this: Phaser.Cameras.Scene2D.Camera, ...args: Parameter
   return settings.shake ? shake.apply(this, args) : this;
 };
 const game = new Phaser.Game({
-  type: Phaser.AUTO, parent: root, width, height, pixelArt: true, antialias: false, backgroundColor: '#0f1114',
+  type: Phaser.AUTO, parent: root, width, height, pixelArt: true, antialias: false, roundPixels: true, backgroundColor: '#0f1114',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },
   scene: [Boot, Title, Hub, HubUI, Cave, WorldMap, Battle, UI, Result],

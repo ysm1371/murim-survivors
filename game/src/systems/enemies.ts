@@ -37,7 +37,7 @@ export function spawnEnemy(s: Battle, type: EnemyType, x: number, y: number, opt
   const endlessHp = (el as { endlessHp?: number } | undefined)?.endlessHp;
   const st = STAGES.find(x => x.id === s.stage)!;
   const mult = st.hpMult * lateMult(s.time_) * d.hp * ((s.endless ? endlessHp ?? el?.hp : el?.hp) ?? 1) * (opt.hp ?? 1);
-  const spd = d.speed * st.speedMult * (opt.swift ? W.swift : 1) * (el?.speed ?? 1), atk = d.atk * st.atkMult * (el?.damage ?? 1), size = (el?.scale ?? 1) * (k.scale ?? 1);
+  const spd = d.speed * st.speedMult * (opt.swift ? W.swift : 1) * (el?.speed ?? 1), atk = d.atk * st.atkMult * (el?.damage ?? 1), size = Math.min(2, Math.round((el?.scale ?? 1) * (k.scale ?? 1) * 4) / 4);
   const f = s.add.sprite(x, y, type).setDepth(3).setScale(size);
   s.foes.add(f);
   f.setData({ type, hp: k.hp * mult * (1 + E.hpGrowthPerMin * s.time_ / 60), speed: k.speed * spd, spd, atk, damage: k.damage * E.mobDamage * atk, rx: (k.reach ?? 18) * size, ry: (k.reach ?? 24) * size, rush: 0,

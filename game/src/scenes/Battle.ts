@@ -52,6 +52,12 @@ const SHADOW_W = { silver: 11, gourd: 11, magnet: 15, stone: 14, orb: 13, scroll
 export interface Shot { o: Sprite; a: number; life: number; dmg: number; src: string }
 
 const BASE_BOSS = [W.bossAt, W.endless.bossEvery] as const;
+/** 도트 1칸이 같은 픽셀 수가 되도록 줌 스냅: 차이 15% 이내면 정수, 아니면 0.5 단위 */
+const snapZoom = (z: number) => {
+  const n = Math.round(z);
+  return n >= 1 && Math.abs(n - z) / z <= 0.15 ? n : Math.max(0.5, Math.round(z * 2) / 2);
+};
+
 export default class Battle extends Phaser.Scene {
   hero!: Sprite; foes!: Phaser.GameObjects.Group; world!: Phaser.GameObjects.Graphics;
   controls = { move: new Phaser.Math.Vector2(), aim: new Phaser.Math.Vector2(1, 0), manual: false, aiming: false };
@@ -151,8 +157,9 @@ export default class Battle extends Phaser.Scene {
     this.floor = this.add.graphics().setDepth(DEPTH_GROUND_FX + 0.1).setY(HERO_FOOT);
     this.world = this.add.graphics().setDepth(5.2);
     const cam = this.cameras.main;
-    const fit = () => cam.setSize(this.scale.width, this.scale.height).setZoom(D.camera.zoom * view.res * settings.zoom);
+    const fit = () => cam.setSize(this.scale.width, this.scale.height).setZoom(snapZoom(D.camera.zoom * view.res * settings.zoom));
     fit();
+    cam.setRoundPixels(true);
     cam.setBounds(0, 0, m, m).startFollow(this.hero, false, 0.35, 0.35);
     onResize(this, fit);
     this.scene.launch('ui');

@@ -10,14 +10,14 @@ export function computeView(cssW: number, cssH: number) {
   // 전투는 세로에서 360×N 한손 구도
   if (portrait && (view.battle || view.fill)) {
     view.w = 360; view.h = Math.round(cssH / (cssW / 360));
-    view.res = Math.min((cssW / 360) * (window.devicePixelRatio || 1), 1920 / view.h);
+    view.res = Math.min((cssW / 360) * (window.devicePixelRatio || 1), 3200 / view.h);
     return [Math.round(view.w * view.res), Math.round(view.h * view.res)];
   }
   const unit = Math.min(cssW / 640, cssH / 360);
   view.w = portrait ? 640 : Math.round(cssW / unit);
   view.h = portrait ? 360 : Math.round(cssH / unit);
   const shown = portrait ? cssW : view.w * unit;
-  view.res = Math.min((shown / view.w) * (window.devicePixelRatio || 1), 1080 / view.h);
+  view.res = Math.min((shown / view.w) * (window.devicePixelRatio || 1), (view.battle ? 1440 : 1080) / view.h);
   return [Math.round(view.w * view.res), Math.round(view.h * view.res)];
 }
 
