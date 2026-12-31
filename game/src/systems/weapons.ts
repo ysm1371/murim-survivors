@@ -8,7 +8,7 @@ import FX from '../data/fx.json';
 import MERGES from '../data/merges.json';
 import { safePlay } from './anim';
 import { fx, hit } from './damage';
-import { blade, burst, ember, ghost, glow, motes, petals, playVfx, px, scatter, spindle, take } from './vfx';
+import { blade, burst, ember, ghost, glow, motes, petals, playVfx, px, scatter, spindle, take, pfx } from './vfx';
 import { bodyY, depthAt, DEPTH_GROUND_FX, FALL_ORIGIN_Y, flat, footY, GROUND_SQUASH, HERO_FOOT } from './ground';
 import { baguaArray, emperorSword, plum24Swords, sword36, taiji, tathagata, thunderBlade } from './ultimate';
 import { triggerSkillBuff } from './combat/buffs';
@@ -256,15 +256,9 @@ function plumThrusts(s: Battle, dir: number, R: number, half: number, dmg: numbe
     const h = s.hero, a = dir + off, c = Math.cos(a), v = Math.sin(a), last = j === 2;
     const tx = h.x + c * R, ty = h.y + v * R;
     s.swing(a); sfx('swish');
-    glow(s, 'thrust', h.x + c * 8, h.y + v * 8, 0xff4890, { sx: R / 140, sy: last ? 1.15 : 0.85, rot: a, from: 1, speed: 2.4, ms: 200, depth: 6.4 });
-    spindle(s, h.x + c * (R * 0.55 + 5), h.y + v * (R * 0.55 + 5), a, R * 0.95, [[last ? 13 : 9, 0xff2870, 0.8], [last ? 6 : 4, 0xff90c0, 0.95], [1.8, 0xffffff, 1]], 100);
-    glow(s, 'hit-spark', tx, ty, 0xffc0d8, { scale: 0.45, rot: a, speed: 2 });
-    petals(s, tx, ty, Phaser.Math.Between(3, 4), 30);
-    if (last) {
-      sfx('crit');
-      glow(s, 'crit-hit', tx, ty, 0xff60a0, { scale: 0.42, speed: 1.8 });
-      glow(s, 'dark-explosion', tx, ty + 8, 0xff3880, { scale: 0.26, from: 6, speed: 2.6, ms: 300 });
-    }
+    pfx(s, 'plum_slash', h.x + c * R * 0.55, h.y + v * R * 0.55, { w: R * (last ? 1.25 : 1), ms: last ? 260 : 180, rot: a + 0.66, depth: 6.4 });
+    petals(s, tx, ty, 3, 30);
+    if (last) sfx('crit');
     // 각 찌르기의 판정 폭을 합치면 기존 부채꼴(±arc/2)과 같음
     for (const f of area(s, h.x, h.y, R / s.stats.area)) {
       if (seen.has(f) || Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - h.y, f.x - h.x) - a)) > half - lean) continue;
@@ -272,76 +266,21 @@ function plumThrusts(s: Battle, dir: number, R: number, half: number, dmg: numbe
     }
   }));
 }
-/** 창천무애검법: 백열 날을 앞세운 초승달 검기파 + 양옆 검압 잔상 */
+/** 창천무애검법: 창천 검기가 조준선을 따라 관통 */
 function skyWave(s: Battle, a: number, len: number, w: number) {
-  const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a);
-  const layers: [number, number, number, number, boolean][] = [[1.2, 0x0c4cb0, 0.75, 0, false], [1, 0x38b8ff, 0.95, 3, true], [0.66, 0xffffff, 1, 8, true]];
-  const parts = layers.flatMap(([k, color, alpha, lead, add], i) => {
-    const o = take(s, 'ghost', () => s.add.image(x, y, 'vfx_slash'));
-    if (!o) return [];
-    o.setDisplaySize(w * 1.7 * k, w * 3.1 * k).setRotation(a).setTint(color).setTintMode(Phaser.TintModes.FILL).setAlpha(alpha).setDepth(6.5 + i * 0.03);
-    if (add) o.setBlendMode('ADD');
-    return [{ o, lead }];
-  });
-  // 쐐기 날: 진행 방향이 뾰족한 2겹
-  const g = s.add.graphics().setPosition(x, y).setRotation(a).setDepth(6.62).setBlendMode('ADD');
-  for (const [k, color, alpha] of [[1, 0x58c4ff, 0.8], [0.45, 0xffffff, 1]]) {
-    g.fillStyle(color, alpha).fillPoints([[24, 0], [-6, -w * k], [2, -w * 0.3 * k], [-34, 0], [2, w * 0.3 * k], [-6, w * k]].map(([p, q]) => new Phaser.Math.Vector2(p, q)), true);
-  }
-  const state = { d: 0 };
-  let n = 0;
-  s.tweens.add({ targets: state, d: len, duration: 180, ease: 'Sine.easeOut',
-    onUpdate: () => {
-      const qx = x + c * state.d, qy = y + v * state.d;
-      for (const p of parts) p.o.setPosition(qx + c * p.lead, qy + v * p.lead);
-      g.setPosition(qx + c * 6, qy + v * 6);
-      if (n++ % 2 === 0 && parts[1]) ghost(s, parts[1].o, 0x1878e0, 0.45, 170)?.setTintMode(Phaser.TintModes.FILL).setBlendMode('ADD');
-      for (const side of [-1, 1]) {
-        const off = side * w * Phaser.Math.FloatBetween(0.6, 1.25);
-        px(s, qx - v * off, qy + c * off, n % 2 ? 0x58c4ff : 0xd8f4ff, -c * 16 - v * side * 16, -v * 16 + c * side * 16, 260, 3)?.setBlendMode('ADD');
-      }
-    },
-    onComplete: () => s.tweens.add({ targets: [...parts.map(p => p.o), g], alpha: 0, duration: 100, onComplete: () => { parts.forEach(p => p.o.destroy()); g.destroy(); } }),
-  });
+  pfx(s, 'sky_beam', s.hero.x, s.hero.y, { w: len * 1.05, h: w * 3.2, ms: 320, rot: a, depth: 6.5 });
 }
-/** 천살연기공 발동: 혈염·암자색 폭기 기둥 + 소용돌이 참격 + 마기 입자 */
+/** 천살연기공 발동: 0.3초 암적 폭기. 주인공보다 아래에 깔음 */
 function cheonsalBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('fire_blast'); sfx('blood_slash');
-  glow(s, 'ground-slam', x, fy, 0x8a0820, { flat: true, scale: r / 120, from: 2, speed: 2, ms: 560, add: false });
-  glow(s, 'fire-ring', x, fy, 0xe01838, { flat: true, scale: r * 2 / 188, from: 5, speed: 1.8, ms: 600 });
-  for (const [color, k, add] of [[0x4a0838, 1.15, false], [0xc80c30, 0.85, true], [0xff8070, 0.42, true]] as const) {
-    glow(s, 'flame-pillar', x, fy, color, { sx: k, sy: 1.1, speed: 1.5, add, depth: 6.6 + (1.2 - k) * 0.1 })?.setOrigin(0.5, FALL_ORIGIN_Y);
-  }
-  glow(s, 'dark-explosion', x, fy, 0x9a1070, { scale: 0.85, from: 5, speed: 1.8, ms: 600, depth: 6.5 });
-  // 바깥으로 벌어지며 도는 붉은 참격 2바퀴
-  for (let i = 0; i < 14; i++) s.later(i * 0.025, () => {
-    const a = i * Math.PI * 2 / 7, d = r * (0.3 + i * 0.045);
-    glow(s, i % 2 ? 'heavy-cleave' : 'sword-slash', x + Math.cos(a) * d, fy - 14 + Math.sin(a) * d * GROUND_SQUASH, i % 3 ? 0xff1840 : 0x8a1870,
-      { scale: 0.7, rot: a + Math.PI / 2, speed: 2, ms: 260, depth: 6.8 });
-  });
-  for (let i = 0; i < 32; i++) {
-    const a = i * Math.PI / 16, d = r * Phaser.Math.FloatBetween(0.7, 1.1);
-    px(s, x, fy - 8, [0xff1838, 0x8a0c24, 0x7a1860][i % 3], Math.cos(a) * d, Math.sin(a) * d * GROUND_SQUASH - 10, 460, 3 + i % 3);
-  }
-  s.cameras.main.shake(140, 0.006);
+  pfx(s, 'crimson_burst', x, fy, { w: r * 2, ms: 300, depth: s.hero.depth - 0.05, alpha: 0.85 });
+  s.cameras.main.shake(100, 0.004);
 }
-/** 팔문둔갑·파천 발동: 8방위 질풍·뇌전 + 회전 바람 + 옥빛 스파크 */
+/** 팔문둔갑·파천 발동: 0.3초 청옥 파동. 주인공보다 아래에 깔음 */
 function gatesBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('wind_kick'); sfx('thunder');
-  glow(s, 'fire-ring', x, fy, 0x38f0d8, { flat: true, scale: r * 2 / 188, from: 5, speed: 1.8, ms: 580 });
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4, ex = Math.cos(a) * r, ey = Math.sin(a) * r * GROUND_SQUASH, rot = Math.atan2(ey, ex), len = Math.hypot(ex, ey);
-    glow(s, 'thrust', x, fy - 10, 0x38f0d0, { sx: len / 140, sy: 1.5, rot, from: 1, speed: 1.6, ms: 300, depth: 6.6 });
-    glow(s, 'chain-lightning', x, fy - 10, i % 2 ? 0xfff4c8 : 0xb8fff0, { sx: len / 175, sy: 0.55, rot, speed: 1.6, ms: 300, depth: 6.7 });
-    s.later(0.09, () => glow(s, 'hit-spark', x + ex, fy - 10 + ey, 0xd8fff4, { scale: 0.7, rot, speed: 1.6 }));
-  }
-  for (let i = 0; i < 4; i++) s.later(i * 0.06, () => {
-    const k = r * (0.45 + i * 0.2), sx = k * 2 / 150;
-    glow(s, 'spin-slash', x, fy - 6, i % 2 ? 0xffffff : 0x48f0e0, { sx, sy: sx * GROUND_SQUASH / 0.3, flip: i % 2 === 1, from: 2, speed: 2.2, ms: 260, depth: 6.4 });
-  });
-  glow(s, 'lightning-strike', x, fy, 0xc8fff0, { sx: 0.8, sy: 0.9, speed: 1.6, depth: 6.8 })?.setOrigin(0.5, FALL_ORIGIN_Y);
-  scatter(s, x, fy - 8, [0x38f0e0, 0xe8ffff, 0xfff0a8], 30, r * 1.15, 440);
-  s.cameras.main.shake(130, 0.005);
+  pfx(s, 'jade_wave', x, fy, { w: r * 2, ms: 300, depth: s.hero.depth - 0.05, alpha: 0.8 });
+  s.cameras.main.shake(90, 0.003);
 }
 /** 버프 지속 중 몸 주변에 남는 기운 */
 function buffTrail(s: Battle, id: string, dt: number) {
@@ -553,11 +492,8 @@ function cast(s: Battle, o: Owned): boolean {
     } else if (k.id === 'five_tiger_blade') {
       s.swing(dir); sfx('palm');
       const R = range * s.stats.area, half = Phaser.Math.DegToRad(k.arc! / 2);
-      // 굵은 적동·황금 대도 참격 호
-      const g = s.add.graphics().setPosition(h.x, h.y).setDepth(6.5).setScale(0.7);
-      for (const [width, color, r] of [[14, 0xff9830, 0.82], [5, 0xffe066, 0.92]]) g.lineStyle(width, color, 0.9).beginPath().arc(0, 0, R * r, dir - half, dir + half).strokePath();
-      s.tweens.add({ targets: g, scaleX: 1, scaleY: 1, duration: 90, ease: 'Cubic.easeOut' });
-      s.tweens.add({ targets: g, alpha: 0, delay: 70, duration: 140, onComplete: () => g.destroy() });
+      const c = Math.cos(dir);
+      pfx(s, 'blade_cleave', h.x + c * R * 0.35, h.y + HERO_FOOT + Math.sin(dir) * R * 0.35 * GROUND_SQUASH, { w: R * 1.9, ms: 340, flip: c < 0, depth: 6.5 });
       for (const f of area(s, h.x, h.y, range)) {
         const a = Math.atan2(bodyY(f) - h.y, f.x - h.x);
         if (Math.abs(wrap(a - dir)) > half) continue;
@@ -568,18 +504,9 @@ function cast(s: Battle, o: Owned): boolean {
       const t = manual ? undefined : target!.active ? target! : nearest(s, range);
       const x = t ? t.x : h.x + Math.cos(dir) * range * 0.65, y = t ? footY(t) : h.y + HERO_FOOT + Math.sin(dir) * range * 0.65;
       const r = radius * s.stats.area;
-      const g = s.add.graphics().lineStyle(3, 0x58e8b0, 0.9).strokeCircle(0, 0, r).lineStyle(2, 0xffd966, 0.9).strokeCircle(0, 0, r * 0.62);
-      for (let j = 0; j < 8; j++) {
-        const a = j * Math.PI / 4;
-        g.lineBetween(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, Math.cos(a) * r, Math.sin(a) * r);
-      }
-      // 납작한 컨테이너 안의 자식만 회전 (규칙 B)
-      const seal = s.add.container(x, y, [g]).setDepth(DEPTH_GROUND_FX).setScale(0.4, 0.4 * GROUND_SQUASH);
-      s.tweens.add({ targets: seal, scaleX: 1, scaleY: GROUND_SQUASH, duration: 180, ease: 'Cubic.easeOut' });
-      s.tweens.add({ targets: g, rotation: 1.2, duration: 500 });
+      pfx(s, 'rune_jade', x, y, { w: r * 2.2, ms: 650, depth: DEPTH_GROUND_FX });
       s.later(0.28, () => {
         sfx('thunder');
-        s.tweens.add({ targets: seal, alpha: 0, duration: 220, onComplete: () => seal.destroy() });
         ripple(s, x, y, r, 0xffe066);
         for (let j = 0; j < 8; j++) px(s, x + Phaser.Math.Between(-r, r) * 0.6, y + Phaser.Math.Between(-r, r) * 0.6 * GROUND_SQUASH, j % 2 ? 0xffd966 : 0x8affd0, 0, -Phaser.Math.Between(30, 70), 320, 3);
         for (const f of areaFoot(s, x, y, radius)) hit(s, f, dmg, k.id);

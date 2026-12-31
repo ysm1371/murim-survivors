@@ -256,42 +256,6 @@ export function petals(s: Battle, x: number, y: number, n: number, r: number, co
   }
 }
 
-/** 5잎 매화가 피어올라 만개한 뒤 흩어짐: 진홍 겉잎 → 분홍 속잎 → 황금 수술 */
-export function blossom(s: Battle, x: number, y: number, r: number) {
-  const c = take(s, 'ult', () => s.add.container(x, y).setDepth(7.1).setScale(0.1));
-  if (!c) return;
-  for (const [k, color, alpha, turn] of [[1, 0xc81458, 0.85, 0], [0.72, 0xff70a8, 0.95, 0.2], [0.44, 0xffe0ee, 1, 0.4]]) {
-    for (let i = 0; i < 5; i++) {
-      const a = i * Math.PI * 2 / 5 + turn - Math.PI / 2;
-      c.add(s.add.ellipse(Math.cos(a) * r * k * 0.52, Math.sin(a) * r * k * 0.52, r * k * 0.9, r * k * 0.7, color, alpha).setRotation(a));
-    }
-  }
-  for (let i = 0; i < 7; i++) {
-    const a = i * Math.PI * 2 / 7;
-    c.add(s.add.rectangle(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2, 3, 3, 0xffe680).setAngle(45));
-  }
-  c.add(s.add.circle(0, 0, r * 0.11, 0xfff6c0).setBlendMode('ADD'));
-  s.tweens.add({ targets: c, scale: 1, angle: 36, duration: 190, ease: 'Back.easeOut' });
-  s.tweens.add({ targets: c, scale: 1.18, angle: 54, alpha: 0, delay: 250, duration: 170, onComplete: () => c.destroy() });
-  s.later(0.25, () => petals(s, x, y, 12, r * 2));
-}
-
-/** 지면 균열 데칼: 어두운 틈 + 속에서 빛나는 선. (x, y)는 발밑 */
-export function crack(s: Battle, x: number, y: number, r: number, dark: number, hot: number, hold = 700) {
-  const g = take(s, 'ghost', () => s.add.graphics().setPosition(x, y).setDepth(DEPTH_GROUND_FX));
-  if (!g) return;
-  g.fillStyle(dark, 0.35).fillEllipse(0, 0, r, r * GROUND_SQUASH);
-  for (let i = 0; i < 9; i++) {
-    const a = i * Math.PI * 2 / 9 + Math.random() * 0.4;
-    const pts = [0, 0.35, 0.68, 1].map(k => {
-      const b = a + (k ? Phaser.Math.FloatBetween(-0.22, 0.22) : 0);
-      return new Phaser.Math.Vector2(Math.cos(b) * r * k, Math.sin(b) * r * k * GROUND_SQUASH);
-    });
-    g.lineStyle(5, dark, 0.9).strokePoints(pts).lineStyle(1.5, hot, 1).strokePoints(pts.slice(0, 3));
-  }
-  s.tweens.add({ targets: g, alpha: 0, delay: hold, duration: 350, onComplete: () => g.destroy() });
-}
-
 /** 튀어 올랐다가 떨어지는 돌파편 */
 export function debris(s: Battle, x: number, y: number, n: number, r: number, colors = [0x6b4a2e, 0xb08050, 0xffd070]) {
   for (let i = 0; i < n; i++) {
@@ -311,9 +275,36 @@ export function motes(s: Battle, x: number, fy: number, r: number, colors: numbe
   }
 }
 
-/** 화면 전체를 짧게 밝히는 백열 섬광 */
-export function flashScreen(s: Battle, color: number, alpha = 0.32, ms = 150) {
-  const v = s.cameras.main.worldView;
-  const o = take(s, 'ult', () => s.add.rectangle(v.centerX, v.centerY, v.width * 1.2, v.height * 1.2, color, alpha).setDepth(9).setBlendMode('ADD'));
-  if (o) s.tweens.add({ targets: o, alpha: 0, duration: ms, onComplete: () => o.destroy() });
+/* ───────── pixelfx 구운 스트립 (NORMAL 블렌딩) ───────── */
+/** [프레임 폭, 원점 x, 원점 y] */
+const PFX = {
+  blade_cleave: [140, 0.3, 0.798],
+  ground_slam: [192, 0.5, 0.719],
+  rune_jade: [114, 0.5, 0.765],
+  tornado_jade: [144, 0.51, 0.919],
+  thunder_bolt: [128, 0.5, 0.87],
+  plum_slash: [118, 0.35, 0.5],
+  plum_storm: [97, 0.495, 0.903],
+  plum_bloom: [104, 0.49, 0.918],
+  sky_beam: [192, 0.03, 0.562],
+  emperor_smite: [160, 0.5, 0.839],
+  crimson_burst: [192, 0.5, 0.823],
+  jade_wave: [152, 0.5, 0.745],
+  mob_slash: [96, 0.5, 0.5],
+} satisfies Record<string, [number, number, number]>;
+export interface PfxOpt { w: number; ms?: number; h?: number; rot?: number; flip?: boolean; depth?: number; alpha?: number }
+/** pfx_* 시트를 표시 폭 w로 ms 동안 재생하고 제거. 반복 시트는 ms 동안 돌다가 흐려짐 */
+export function pfx(s: Battle, name: keyof typeof PFX, x: number, y: number, o: PfxOpt) {
+  const key = `pfx_${name}`;
+  if (!s.textures.exists(key)) return;
+  const e = take(s, 'fx', () => s.add.sprite(x, y, key));
+  if (!e) return;
+  const [fw, ox, oy] = PFX[name], k = o.w / fw, ms = o.ms ?? 500, alpha = o.alpha ?? 0.95;
+  // 좌우 반전 시 원점도 뒤집어 발밑 기준을 유지
+  e.setOrigin(o.flip ? 1 - ox : ox, oy).setFlipX(!!o.flip).setScale(k, o.h ? o.h / e.height : k).setRotation(o.rot ?? 0).setAlpha(alpha).setDepth(o.depth ?? 6.3);
+  safePlay(e, key);
+  const anim = e.anims.currentAnim, loop = anim?.repeat === -1;
+  if (anim && !loop) e.anims.timeScale = anim.duration / ms;
+  s.tweens.add({ targets: e, alpha: 0, delay: ms * 0.75, duration: ms * 0.25, onComplete: () => e.destroy() });
+  return e;
 }

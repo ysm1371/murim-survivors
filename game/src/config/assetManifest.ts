@@ -246,6 +246,19 @@ const LIST: [string, number, number][] = [
   ['deco_hs_rail_h', 140, 39],
   ['deco_hs_rock_d', 116, 76],
   ['deco_hs_rail_d', 116, 92],
+  ['pfx_blade_cleave', 140, 94],
+  ['pfx_ground_slam', 192, 123],
+  ['pfx_rune_jade', 114, 81],
+  ['pfx_tornado_jade', 144, 156],
+  ['pfx_thunder_bolt', 128, 206],
+  ['pfx_plum_slash', 118, 97],
+  ['pfx_plum_storm', 97, 93],
+  ['pfx_plum_bloom', 104, 110],
+  ['pfx_sky_beam', 192, 72],
+  ['pfx_emperor_smite', 160, 156],
+  ['pfx_crimson_burst', 192, 168],
+  ['pfx_jade_wave', 152, 98],
+  ['pfx_mob_slash', 96, 76],
 ];
 // color는 파일 로딩 실패 시의 대체 도형 색
 export const ASSETS: Asset[] = LIST.map(([key, w, h]) => ({ key, path: `custom/${key}.png`, w, h, color: '#8a6d3b' }));
@@ -303,4 +316,18 @@ export const ANIMS: [string, string, number, number, number, number][] = [
   ['hwasan_taoist', 'hwasan_taoist', 0, 3, 7, -1], ['hwasan_taoist_atk', 'hwasan_taoist', 4, 7, 7, 0],
   ['hwasan_elder', 'hwasan_elder', 0, 3, 8, -1], ['hwasan_elder_atk', 'hwasan_elder', 4, 7, 9, 0],
   ['boss_hwasan', 'boss_hwasan', 0, 3, 6, -1], ['boss_hwasan_atk', 'boss_hwasan', 4, 7, 8, 0],
+  // pixelfx 구운 스트립 (vfx-pixelfx-overhaul-01)
+  ['pfx_blade_cleave', 'pfx_blade_cleave', 0, 7, 15, 0],
+  ['pfx_ground_slam', 'pfx_ground_slam', 0, 11, 15, 0],
+  ['pfx_rune_jade', 'pfx_rune_jade', 0, 11, 15, -1],
+  ['pfx_tornado_jade', 'pfx_tornado_jade', 0, 11, 15, -1],
+  ['pfx_thunder_bolt', 'pfx_thunder_bolt', 0, 9, 15, 0],
+  ['pfx_plum_slash', 'pfx_plum_slash', 0, 8, 15, 0],
+  ['pfx_plum_storm', 'pfx_plum_storm', 0, 11, 15, -1],
+  ['pfx_plum_bloom', 'pfx_plum_bloom', 0, 11, 15, 0],
+  ['pfx_sky_beam', 'pfx_sky_beam', 0, 7, 15, -1],
+  ['pfx_emperor_smite', 'pfx_emperor_smite', 0, 11, 15, 0],
+  ['pfx_crimson_burst', 'pfx_crimson_burst', 0, 7, 15, 0],
+  ['pfx_jade_wave', 'pfx_jade_wave', 0, 7, 15, 0],
+  ['pfx_mob_slash', 'pfx_mob_slash', 0, 7, 15, 0],
 ];

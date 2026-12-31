@@ -11,7 +11,7 @@ import { difficulty } from './levels';
 import W from '../data/waves.json';
 import { depthAt, footY, HERO_FOOT, GROUND_SQUASH, DEPTH_GROUND_FX } from './ground';
 import { addChill } from './stages/icePlains';
-import { playVfx, px, take } from './vfx';
+import { px, take, pfx } from './vfx';
 import { iceSpikes } from './iceFx';
 import { sfx } from './audio';
 import { rollElite, type EliteTier } from './elite';
@@ -78,7 +78,7 @@ function spikeCast(s: Battle, c: SpikeCast, atk: number, vx: number, vy: number)
 function cleaveStrike(s: Battle, c: Cleave, x: number, y: number, a: number, atk: number) {
   const arc = Phaser.Math.DegToRad(c.arc);
   // 타격 몸체는 도트 참격 1회. 도형 부채꼴·점 호는 그리지 않음
-  playVfx(s, 'slash', x, y - 10, c.radius * 0.65, a)?.setTint(0xffa090);
+  pfx(s, 'mob_slash', x + Math.cos(a) * c.radius * 0.5, y - 10 + Math.sin(a) * c.radius * 0.5, { w: c.radius * 1.1, ms: 260, rot: a, depth: 6 });
   sfx('blood_slash');
   const dx = s.hero.x - x, dy = s.hero.y + HERO_FOOT - y;
   if (s.air <= 0 && Math.hypot(dx, dy) <= c.radius && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - a)) <= arc / 2) s.hurt(c.damage * E.mobDamage * atk);
@@ -122,8 +122,9 @@ export function updateEnemies(s: Battle, dt: number) {
         if (!(d.freeze > 0) && (d.cleaveT -= dt) <= 0) cleaveStrike(s, cl, f.x, footY(f), d.cleaveAng, d.atk ?? 1);
       } else if ((d.cleaveCool -= dt) <= 0 && !(d.rush > 0) && !(d.aim > 0) && !(d.freeze > 0) && view.contains(f.x, f.y) && Math.hypot(h.x - f.x, h.y + HERO_FOOT - footY(f)) < cl.range) {
         d.cleaveT = cl.aim; d.cleaveCool = cl.cooldown; d.cleaveAng = Math.atan2(h.y + HERO_FOOT - footY(f), h.x - f.x);
-        // 예고 그래픽은 HERO_FOOT만큼 내려 그려지므로 미리 뺌
-        s.marks.push({ x: f.x, y: footY(f) - HERO_FOOT, r: cl.radius, t: cl.aim, max: cl.aim, kind: 'fan', ang: d.cleaveAng, arc: Phaser.Math.DegToRad(cl.arc), width: 0, mob: true });
+        // 얇은 예고: 타격 지점의 납작한 테두리
+        const tell = s.add.ellipse(f.x + Math.cos(d.cleaveAng) * cl.radius * 0.5, footY(f) + Math.sin(d.cleaveAng) * cl.radius * 0.5, cl.radius, cl.radius * GROUND_SQUASH).setStrokeStyle(1, 0xff6a5a, 0.7).setDepth(DEPTH_GROUND_FX);
+        s.later(cl.aim, () => tell.destroy());
         safePlay(f, `${d.type}_atk`);
       }
     }

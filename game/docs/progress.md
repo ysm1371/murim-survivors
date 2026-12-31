@@ -494,3 +494,4 @@
 - polish-hud-pixel-tiles-01 (2026-12-31, v1.5.1): 스킬 HUD 40→28px(아이콘 24, 간격 3), 도트 깨짐 원인=비정수 전투 줌+1080p 캔버스 상한 재확대(텍스처 필터는 NEAREST라 Boot 변경 없음) → 줌 스냅·전투 상한 1440p·roundPixels·적 배율 0.25 단위 정리, 화산·남궁 타일 교체. 실기기·build 미확인
 - fix-map-cohesion-bugs-01 (v1.5.2): 비영검무 직선 3줄 제거 · 잡몹·정예 베기 예고 간소화+도트 참격 · 5·6지역 접지 그림자·프롭 0.79배·장애물 재배치 · 남궁 난간 tint·남궁/화산 바닥 대비 16% 완화(PNG 미수정). check-assets 통과, tsc·build·실기기 미확인
 - balance-stage56-hp-01 (v1.5.2): 5·6지역 일반 몹 체력 4지역 상한 고정(hpMult 3.6·기본 HP 하향), 남궁천·백청 보스 배율 2.2·HP·방어력 완화, CLAUDE.md 상한 규칙 추가. check-assets 통과, tsc·build·실기기 미확인
+- vfx-pixelfx-overhaul-01 (v1.5.2, 2026-12-31): pixelfx 구운 pfx_* 13시트로 신규 무공·남궁천·백청·잡몹 베기 VFX 교체, 도형 도장·직선 광선·흰 섬광 삭제. check-assets 통과, tsc·build·실기기 미확인
