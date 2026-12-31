@@ -487,3 +487,4 @@
 - skills-hwasan-namgung-02 (v1.5.0 Step 4/8, 2026-12-31): 화산파(매화검법·자하심법·이십사수매화검법)·남궁세가(창천무애검법·제왕검형) 데이터와 전투 연출 추가 · 신규 무공·심법 14종 임시 32×32 아이콘 선등록(정식 아이콘은 Step 8) · emperorSword 적 순회를 배열 복사본으로 수정. check-assets 통과, tsc·build·실기기 미확인
 - skills-jegal-peng-buff-01 (v1.5.0 Step 5/8, 2026-12-31): 제갈세가(진법부·기문팔괘진)·하북팽가(오호단문도·강기심결·혼원벽력도)·버프 2종(천살연기공·팔문둔갑·파천, 심법 폭기연신·분신개문) 데이터와 전투 연출 추가. check-assets 통과, tsc·build·실기기 미확인
 - stage-branch-namgung-01 (v1.5.0 Step 6/8, 2026-12-31): 북해 정복 시 분기 개방(req)·보스 패배 기록(defeatedBy) · 5지역 남궁세가 장원(일반 몹 3종·습격·지형·분위기) · 보스 남궁천(4패턴+필살기)·남궁 호법(최대 4) · 임시 PNG 17종(Step 8 교체). check-assets 통과, tsc·build·실기기 미확인
+- stage-hwasan-baekcheong-01 (v1.5.0 Step 7/8, 2026-12-31): 6지역 화산(북해 정복 시 개방)·화산 몹 4종·러시 · 절대 벽 매화검존 백청(4패턴·HP 5% 잠금·???? 강제 패배·보상 전액·defeatedBy) · 남궁 첫 보스 패턴 범위 ×1.5 누락 수정 · 임시 PNG 17종(Step 8 교체). check-assets 통과, tsc·build·실기기 미확인

@@ -35,6 +35,8 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
   if (!f.active || s.over) return;
   // 보스 등장 무적 (windCrit 소모보다 먼저 차단)
   if (f === s.boss && (f.getData('invulnUntil') ?? 0) > s.time_) return;
+  // 절대 벽 발동 뒤에는 어떤 피해도 받지 않음
+  if (f === s.boss && (f.getData('invuln') ?? 0) > 0) return;
   const prop = f.getData('prop');
   const sure = canCrit && !prop && s.windCrit;
   if (sure) s.windCrit = false;
@@ -59,7 +61,11 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
     if (!quiet && !src.startsWith('gear_') && Math.hypot(f.x - s.hero.x, bodyY(f) - s.hero.y) < 100) s.swing(Math.atan2(bodyY(f) - s.hero.y, f.x - s.hero.x));
     f.setData('hp', hp - dmg); if (hp - dmg <= 0) breakBox(s, f); return;
   }
-  const dealt = Math.min(dmg, hp);
+  // 매화검존 백청: 체력 5% 아래로는 내려가지 않음 (처치 불가)
+  const wall = f === s.boss && s.stage === 'hwasan';
+  const floorHp = wall ? Math.max(1, Math.ceil(f.getData('maxHp') * 0.05)) : 0;
+  const left = wall ? Math.max(floorHp, hp - dmg) : hp - dmg;
+  const dealt = Math.min(dmg, hp - floorHp);
   s.damage[src] = (s.damage[src] ?? 0) + dealt;
   if (f === s.boss) s.bossBy[src] = (s.bossBy[src] ?? 0) + dealt;
   // 120마리 상황을 위해 동시 표시 수 제한
@@ -75,10 +81,15 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
     if (crit) s.tweens.add({ targets: t.setScale(1.4), scale: 1, duration: 120, ease: 'Quad.easeOut' });
     s.tweens.add({ targets: t, y: t.y - 18, alpha: 0, duration: 450, onComplete: () => { s.textCount--; t.destroy(); } });
   }
-  f.setData('hp', hp - dmg);
+  f.setData('hp', left);
+  // 후속타(onCrit 등)보다 먼저 잠금
+  if (wall && left <= floorHp && !f.getData('wallTriggered')) {
+    f.setData('wallTriggered', true); f.setData('invuln', 99);
+    s.invuln = 99;
+  }
   if (f.getData('dummy')) s.dpsLog.push([s.time_, dmg]);
   if (crit) onCrit(s, f);
-  if (hp - dmg > 0) return;
+  if (left > 0) return;
   const boss = f === s.boss;
   // 혈해멸절도: 출혈 중 죽으면 주변 68px 혈폭발(60%), 연쇄
   if (f.getData('bleedTill') > s.time_) {

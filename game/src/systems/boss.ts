@@ -38,6 +38,10 @@ export interface BossCfg {
   ngDomain?: { radius: number; crossLen: number; crossWidth: number; damage: number };
   ngSummon?: { add: number; cap: number; radius: number; fallbackCount: number; fallbackSpeed: number; fallbackDamage: number };
   ngDash?: { count: number; length: number; width: number; time: number; damage: number };
+  hsBlossom?: { waves: number; radius: number; damage: number };
+  hsBlink?: { count: number; length: number; width: number; time: number; damage: number };
+  hsFan?: { count: number; spread: number; speed: number; damage: number };
+  hsStorm?: { petals: number; radius: number; damage: number };
 }
 const stageOf = (stage: string) => STAGES.find(x => x.id === stage)!;
 /** 지역별 패턴 속도(tempo)를 반영한 보스 설정. first(첫 보스)는 패턴 범위 ×1.5, 추적 빙주만 ×1.35 (도넛 안전지대 inner는 유지) */
@@ -50,7 +54,9 @@ export function bossOf(stage: string, first = false): BossCfg {
   return { ...B, telegraph: B.telegraph / k, interval: B.interval / k * X.interval * (mode.sura ? X.suraInterval : 1), ring: B.ring && { ...B.ring, speed: B.ring.speed * k }, dash: dash && { ...dash, time: dash.time / k },
     leap: round(B.leap), fan: round(B.fan), chase: B.chase && { ...B.chase, radius: B.chase.radius * (first ? 1.35 : 1) }, cross: line(B.cross), spears: line(B.spears),
     donut: B.donut && { ...B.donut, outer: B.donut.outer * s },
-    ngDash: B.ngDash && { ...B.ngDash, time: B.ngDash.time / k }, ngSummon: B.ngSummon && { ...B.ngSummon, fallbackSpeed: B.ngSummon.fallbackSpeed * k } };
+    ngSlash: line(B.ngSlash), ngDomain: B.ngDomain && { ...B.ngDomain, radius: B.ngDomain.radius * s, crossLen: B.ngDomain.crossLen * s, crossWidth: B.ngDomain.crossWidth * s },
+    ngDash: B.ngDash && { ...line(B.ngDash)!, time: B.ngDash.time / k }, ngSummon: B.ngSummon && { ...B.ngSummon, fallbackSpeed: B.ngSummon.fallbackSpeed * k },
+    hsBlossom: round(B.hsBlossom), hsBlink: line(B.hsBlink), hsFan: B.hsFan && { ...B.hsFan, speed: B.hsFan.speed * k }, hsStorm: round(B.hsStorm) };
 }
 const clamp = (v: number) => Phaser.Math.Clamp(v, 40, D.map - 40);
 
@@ -161,6 +167,13 @@ export function updateBoss(s: Battle, dt: number) {
   const b = s.boss;
   if (!b?.active) return;
   const d = b.data.values, B = bossOf(s.stage, d.tier === 0);
+  // 절대 벽: 다른 모든 행동보다 먼저 처리
+  if (s.stage === 'hwasan' && b.getData('wallTriggered')) {
+    if (!b.getData('wallCasting')) hwasanWall(s, b);
+    s.invuln = 99;
+    b.setPosition(d.hold.x, d.hold.y);
+    return;
+  }
   // seq: 발악이 진행 중인 패턴을 끊으면 이미 예약된 후속타를 버림
   const later = (fn: () => void) => { const seq = d.seq; s.later(B.telegraph, () => { if (b.active && d.seq === seq) fn(); }); };
   // 혈전 마장 발악: 체력 25% 이하에서 보스당 한 번 (일반·수라 공통)
@@ -188,7 +201,7 @@ export function updateBoss(s: Battle, dt: number) {
     if ((d.rageAt -= dt) <= 0) {
       d.rageAt = 12;
       for (let i = 0; i < 6; i++) {
-        const a = i * Math.PI / 3, type = (B.summon?.type ?? { bamboo: 'jiangshi', canyon: 'bandit', battlefield: 'blooddemon', ice: 'ice_guard', namgung: 'namgung_disciple' }[s.stage]) as EnemyType;
+        const a = i * Math.PI / 3, type = (B.summon?.type ?? { bamboo: 'jiangshi', canyon: 'bandit', battlefield: 'blooddemon', ice: 'ice_guard', namgung: 'namgung_disciple', hwasan: 'hwasan_disciple' }[s.stage]) as EnemyType;
         spawnEnemy(s, type, clamp(b.x + Math.cos(a) * 110), clamp(b.y + Math.sin(a) * 110), { tier: i % 3 ? 1 : 2 });
       }
     }
@@ -211,6 +224,7 @@ export function updateBoss(s: Battle, dt: number) {
   const end = () => { d.casting = false; d.poseT = 0.4; };
   if (B.key === 'boss_ice') { icePattern(s, b, B, pattern, later, end); return; }
   if (B.key === 'boss_namgung') { namgungPattern(s, b, B, pattern, later, end); return; }
+  if (B.key === 'boss_hwasan') { hwasanPattern(s, b, B, pattern, later, end); return; }
   pose(b, poses[pattern]);
   const toHero = () => Math.atan2(s.hero.y - b.y, s.hero.x - b.x);
   if (pattern === 'leap') {
@@ -693,5 +707,183 @@ function namgungDesperation(s: Battle, b: Sprite, B: BossCfg) {
     strike(s, Math.hypot(s.hero.x - x, (s.hero.y - y) / GROUND_SQUASH) <= R, B.damage * DECREE.mult);
     cut(40, false);
     s.later(DECREE.gap, () => { if (alive()) cut(-40, true); });
+  });
+}
+
+const PLUM = [0xff78b4, 0xd8285a, 0xffd6e8];
+
+/** 매화 진법: 납작한 바닥에 도는 다섯 꽃잎 (예고 시간 동안 유지) */
+function plumArray(s: Battle, x: number, y: number, r: number, ms: number) {
+  const g = s.add.graphics().lineStyle(3, 0xff78b4, 0.9).strokeCircle(0, 0, r * 0.92);
+  for (let i = 0; i < 5; i++) {
+    const a = i * Math.PI * 2 / 5;
+    g.fillStyle(0xd8285a, 0.35).fillCircle(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, r * 0.28);
+  }
+  const c = s.add.container(x, y, [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.15);
+  s.tweens.add({ targets: g, rotation: Math.PI / 2, duration: ms, onComplete: () => c.destroy() });
+}
+
+/** 분홍·진홍 매화 폭발 + 꽃잎 산개. (x, y)는 발밑 좌표 */
+function plumBurst(s: Battle, x: number, y: number, r: number) {
+  const o = s.add.ellipse(x, y, r * 2, r * 2 * GROUND_SQUASH, 0xff4f96, 0.5).setDepth(DEPTH_GROUND_FX + 0.18).setBlendMode('ADD');
+  s.tweens.add({ targets: o, alpha: 0, duration: 320, onComplete: () => o.destroy() });
+  ring(s, x, y, r, 0xd8285a, 10, 0.3); ring(s, x, y, r * 0.7, 0xffb0d4, 4, 0.2);
+  scatter(s, x, y, PLUM, 28, r, 480);
+  sfx('fire_blast'); s.cameras.main.shake(180, 0.007);
+}
+
+/** 짙은 분홍 검기 궤적. (x, y)에서 a 방향으로 length */
+function plumSlash(s: Battle, x: number, y: number, a: number, length: number, width: number) {
+  for (const [w, color, alpha, hold] of [[width, 0xa81458, 0.65, 420], [width * 0.45, 0xff78b4, 0.8, 260], [width * 0.16, 0xffffff, 0.95, 140]]) {
+    const o = s.add.rectangle(x, y, length, w, color, alpha).setOrigin(0, 0.5).setRotation(a).setDepth(DEPTH_GROUND_FX + 0.15);
+    s.tweens.add({ targets: o, alpha: 0, delay: hold, duration: 320, onComplete: () => o.destroy() });
+  }
+  for (let d = 50; d <= length; d += 50) scatter(s, x + Math.cos(a) * d, y + Math.sin(a) * d, PLUM, 3, width, 360);
+}
+
+/** 이번에 쏜 매화 탄: 크기·꼬리, 첫 보스는 방어 관통 */
+function petals(s: Battle, b: Sprite, from: number) {
+  for (const u of s.bullets.slice(from)) {
+    u.o.setScale(1.25); u.trail = 0xff78b4;
+    if (b.getData('tier') === 0) { u.pierce = 0.35; u.cap = 0.33; }
+  }
+}
+
+/** 매화검존 백청 4패턴. 좌표·판정은 몸 좌표, 그림만 HERO_FOOT 아래 (남궁천과 동일) */
+function hwasanPattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later: (fn: () => void) => void, end: () => void) {
+  const d = b.data.values, seq = d.seq;
+  const live = () => b.active && d.seq === seq;
+  const toHero = () => Math.atan2(s.hero.y - b.y, s.hero.x - b.x);
+  const act = () => { safePlay(b, 'boss_hwasan_atk'); sfx('blood_slash'); };
+  const inOval = (x: number, y: number, r: number) => Math.hypot(s.hero.x - x, (s.hero.y - y) / GROUND_SQUASH) <= r;
+  act();
+  if (pattern === 'hs_blossom') {
+    const C = B.hsBlossom!;
+    // 앞 진이 터진 뒤 그 순간의 위치를 다시 노림
+    const bloom = (i: number) => {
+      const x = s.hero.x, y = s.hero.y;
+      if (i) act();
+      mark(s, { x, y, r: C.radius, flat: true });
+      plumArray(s, x, y + HERO_FOOT, C.radius, B.telegraph * 1000);
+      later(() => {
+        plumBurst(s, x, y + HERO_FOOT, C.radius);
+        strike(s, inOval(x, y, C.radius), C.damage);
+        if (i < C.waves - 1) bloom(i + 1); else end();
+      });
+    };
+    bloom(0);
+  } else if (pattern === 'hs_blink') {
+    const C = B.hsBlink!;
+    const cut = (left: number) => {
+      const x = b.x, y = b.y, to = toHero();
+      const x1 = clamp(x + Math.cos(to) * C.length), y1 = clamp(y + Math.sin(to) * C.length);
+      // 맵 가장자리에서 잘린 실제 이동 선분으로 예고·판정
+      const a = Math.atan2(y1 - y, x1 - x), len = Math.hypot(x1 - x, y1 - y);
+      mark(s, { x, y, r: len, kind: 'line', ang: a, width: C.width * 2 });
+      later(() => {
+        act();
+        plumSlash(s, x, y + HERO_FOOT, a, len, C.width * 2);
+        strike(s, inLine(s.hero.x, s.hero.y, x, y, a, len, C.width * 2), C.damage);
+        d.move = { t: 0, time: C.time, height: 0, x0: x, y0: y, x1, y1, trail: 0xc8286e, done: () => { if (left > 1) cut(left - 1); else end(); } };
+      });
+    };
+    cut(C.count);
+  } else if (pattern === 'hs_fan') {
+    const C = B.hsFan!, a = toHero(), arc = Phaser.Math.DegToRad(C.spread), step = arc / (C.count - 1);
+    mark(s, { x: b.x, y: b.y, r: 130, kind: 'fan', ang: a, arc });
+    const wave = (off: number) => {
+      const from = s.bullets.length;
+      for (let i = 0; i < C.count; i++) shoot(s, b.x, b.y, a + (i - (C.count - 1) / 2) * step + off, C.speed, C.damage * d.atk);
+      petals(s, b, from);
+    };
+    later(() => {
+      act(); wave(0);
+      // 2연사는 탄 사이 간격의 절반만큼 엇갈림
+      s.later(0.28, () => { if (!live()) return; act(); wave(step / 2); end(); });
+    });
+  } else {
+    const C = B.hsStorm!, F = B.hsFan!, x = b.x, y = b.y;
+    mark(s, { x, y, r: C.radius, flat: true });
+    plumArray(s, x, y + HERO_FOOT, C.radius, B.telegraph * 1000);
+    later(() => {
+      act();
+      plumBurst(s, x, y + HERO_FOOT, C.radius);
+      strike(s, inOval(x, y, C.radius), C.damage);
+      const turn = toHero();
+      for (let i = 0; i < C.petals; i++) s.later(i * 0.03, () => {
+        if (!live()) return;
+        const from = s.bullets.length;
+        shoot(s, b.x, b.y, turn + Math.PI * 2 * i / C.petals, F.speed, F.damage * d.atk);
+        petals(s, b, from);
+        if (i === C.petals - 1) end();
+      });
+    });
+  }
+}
+
+/** 미공개 신공 ????: 0초 기운 응축 → 1초 전면 참격 → 2.2초 강제 패배 */
+function hwasanWall(s: Battle, b: Sprite) {
+  const d = b.data.values;
+  // seq를 올려 예약된 패턴 후속타를 모두 버림
+  b.setData('wallCasting', true);
+  d.seq = (d.seq ?? 0) + 1; d.move = null; d.casting = true; d.hold = { x: b.x, y: b.y };
+  s.marks = [];
+  s.bullets.splice(0).forEach(u => u.o.destroy());
+  s.setSpeed(1);
+  safePlay(b, 'boss_hwasan_atk'); sfx('boss');
+
+  // 화면 전체 연출은 카메라 배율과 무관한 DOM 오버레이
+  const root = document.body.appendChild(document.createElement('div'));
+  root.style.cssText = 'position:fixed;inset:0;z-index:7;pointer-events:none;overflow:hidden;font-family:Galmuri11,sans-serif;text-align:center';
+  const clear = () => root.remove();
+  s.events.once('shutdown', clear);
+  const add = (css: string, text = '') => {
+    const el = root.appendChild(document.createElement('div'));
+    el.textContent = text; el.style.cssText = `position:absolute;${css}`;
+    return el;
+  };
+  add('inset:0;background:rgba(18,0,12,.66)').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, fill: 'backwards' });
+  const line = add('left:0;right:0;top:24%;padding:14px 16px;background:#14060ee6;border-top:2px solid #ff78b4;border-bottom:2px solid #ff78b4;color:#ffe6f0;font-size:15px;line-height:1.6;word-break:keep-all', '"……훌륭하군. 허나 아직 벽을 넘을 순 없다."');
+  line.animate([{ opacity: 0, transform: 'translateX(-40px)' }, { opacity: 1, transform: 'none' }], { duration: 250 });
+
+  // 응축하는 매화·암분홍 검기 아우라
+  for (let i = 0; i < 10; i++) s.later(i * 0.1, () => {
+    if (!b.active) return;
+    const fy = footY(b), o = s.add.ellipse(b.x, fy, 340, 340 * GROUND_SQUASH).setStrokeStyle(i % 2 ? 8 : 4, i % 2 ? 0x8a1048 : 0xff78b4).setDepth(DEPTH_GROUND_FX + 0.2);
+    s.tweens.add({ targets: o, scaleX: 0.15, scaleY: 0.15, duration: 420, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
+    const aura = s.add.ellipse(b.x, b.y, 90 + i * 8, 130 + i * 10, 0xa81458, 0.28).setDepth(4.4).setBlendMode('ADD');
+    s.tweens.add({ targets: aura, alpha: 0, scaleX: 0.5, duration: 500, onComplete: () => aura.destroy() });
+    for (let j = 0; j < 6; j++) {
+      const a = Math.random() * Math.PI * 2;
+      const p = take(s, 'px', () => s.add.rectangle(b.x + Math.cos(a) * 170, b.y + Math.sin(a) * 120, 5, 4, PLUM[j % 3]).setDepth(6.3));
+      if (p) s.tweens.add({ targets: p, x: b.x, y: b.y, duration: 400, ease: 'Quad.easeIn', onComplete: () => p.destroy() });
+    }
+  });
+
+  s.later(1, () => {
+    line.remove();
+    const name = add('left:0;right:0;top:38%;z-index:2;color:#ffe6f0;font-size:44px;font-weight:bold;white-space:nowrap;text-shadow:0 0 6px #ff1f4f,0 0 20px #ff1f4f,0 0 40px #a8003c,3px 3px 0 #3a0014', '『 ???? 』');
+    name.animate([{ opacity: 0, transform: 'scale(2.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
+    // 매화잎 폭풍
+    for (let i = 0; i < 70; i++) {
+      const size = 6 + Math.random() * 10, y = Math.random() * 100;
+      add(`left:0;top:0;width:${size}px;height:${size * 0.7}px;border-radius:80% 20%;background:${['#ff78b4', '#d8285a', '#ffd6e8'][i % 3]}`)
+        .animate([{ transform: `translate(110vw, ${y - 20}vh) rotate(0deg)` }, { transform: `translate(-15vw, ${y + 25}vh) rotate(720deg)` }],
+          { duration: 500 + Math.random() * 500, delay: Math.random() * 600, iterations: 2, fill: 'backwards' });
+    }
+    s.cameras.main.shake(1200, 0.018);
+  });
+  // 다중 교차 일섬 12연속
+  for (let i = 0; i < 12; i++) s.later(1 + i * 0.085, () => {
+    const angle = (i % 2 ? -1 : 1) * (14 + (i * 23) % 62), top = 14 + (i * 37) % 72;
+    add(`left:-50vmax;right:-50vmax;top:${top}%;height:${i % 3 ? 7 : 16}px;background:linear-gradient(90deg,transparent,${i % 2 ? '#ffd6e8' : '#c01860'} 20%,#fff 50%,${i % 2 ? '#ffd6e8' : '#c01860'} 80%,transparent);box-shadow:0 0 18px #ff3f8c`)
+      .animate([{ transform: `rotate(${angle}deg) scaleX(0)`, opacity: 1 }, { transform: `rotate(${angle}deg) scaleX(1)`, opacity: 1, offset: 0.3 }, { transform: `rotate(${angle}deg) scaleX(1) scaleY(.2)`, opacity: 0.25 }], { duration: 520, fill: 'forwards' });
+    sfx('crit');
+  });
+  s.later(2.2, () => {
+    add('inset:0;z-index:3;background:#fff0f6').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, fill: 'forwards' });
+    // 수련장은 씬이 끝나지 않으므로 직접 치움
+    if (s.training) setTimeout(() => { s.events.off('shutdown', clear); clear(); }, 700);
+    s.triggerWallDefeat();
   });
 }

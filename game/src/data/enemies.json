@@ -103,7 +103,11 @@
   "namgung_disciple": {"hp": 76, "speed": 52, "damage": 17},
   "namgung_duelist": {"hp": 68, "speed": 58, "damage": 19, "reach": 34, "charge": {"range": 190, "aim": 0.5, "speed": 295, "time": 0.45, "cooldown": 3.3}},
   "namgung_cultivator": {"hp": 64, "speed": 38, "damage": 16, "ranged": {"range": 255, "aim": 0.55, "cooldown": 2.7, "speed": 138, "damage": 18}},
-  "namgung_guardian": {"hp": 260, "speed": 48, "damage": 22, "reach": 36, "kbRes": 0.78, "scale": 1.24, "charge": {"range": 195, "aim": 0.65, "speed": 275, "time": 0.45, "cooldown": 4.6}, "cleave": {"range": 118, "aim": 0.58, "radius": 118, "arc": 105, "damage": 26, "cooldown": 4.0}}
+  "namgung_guardian": {"hp": 260, "speed": 48, "damage": 22, "reach": 36, "kbRes": 0.78, "scale": 1.24, "charge": {"range": 195, "aim": 0.65, "speed": 275, "time": 0.45, "cooldown": 4.6}, "cleave": {"range": 118, "aim": 0.58, "radius": 118, "arc": 105, "damage": 26, "cooldown": 4.0}},
+  "hwasan_disciple": {"hp": 82, "speed": 56, "damage": 18},
+  "hwasan_duelist": {"hp": 74, "speed": 62, "damage": 21, "reach": 34, "charge": {"range": 205, "aim": 0.45, "speed": 320, "time": 0.42, "cooldown": 3.0}},
+  "hwasan_taoist": {"hp": 70, "speed": 40, "damage": 18, "ranged": {"range": 265, "aim": 0.5, "cooldown": 2.5, "speed": 148, "damage": 20}},
+  "hwasan_elder": {"hp": 165, "speed": 60, "damage": 24, "reach": 36, "kbRes": 0.6, "scale": 1.16, "charge": {"range": 220, "aim": 0.48, "speed": 335, "time": 0.4, "cooldown": 3.6}, "cleave": {"range": 112, "aim": 0.48, "radius": 112, "arc": 110, "damage": 26, "cooldown": 3.8}}
  },
  "bosses": {
   "bamboo": {
@@ -261,7 +265,8 @@
     "chill": 15
    }
   },
-  "namgung": {"key": "boss_namgung", "name": "무림맹주 남궁천", "def": 0.66, "line": "창천의 검 아래 무릎 꿇어라. 네 무위는 여기서 끝이다.", "hp": 8200, "speed": 44, "damage": 28, "sizeMult": 1.8, "telegraph": 0.85, "interval": 2.0, "patterns": ["ng_slash", "ng_domain", "ng_summon", "ng_dash"], "ngSlash": {"count": 3, "spread": 22, "length": 460, "width": 32, "damage": 30}, "ngDomain": {"radius": 170, "crossLen": 360, "crossWidth": 28, "damage": 34}, "ngSummon": {"add": 2, "cap": 4, "radius": 110, "fallbackCount": 18, "fallbackSpeed": 125, "fallbackDamage": 18}, "ngDash": {"count": 3, "length": 250, "width": 30, "time": 0.28, "damage": 30}}
+  "namgung": {"key": "boss_namgung", "name": "무림맹주 남궁천", "def": 0.66, "line": "창천의 검 아래 무릎 꿇어라. 네 무위는 여기서 끝이다.", "hp": 8200, "speed": 44, "damage": 28, "sizeMult": 1.8, "telegraph": 0.85, "interval": 2.0, "patterns": ["ng_slash", "ng_domain", "ng_summon", "ng_dash"], "ngSlash": {"count": 3, "spread": 22, "length": 460, "width": 32, "damage": 30}, "ngDomain": {"radius": 170, "crossLen": 360, "crossWidth": 28, "damage": 34}, "ngSummon": {"add": 2, "cap": 4, "radius": 110, "fallbackCount": 18, "fallbackSpeed": 125, "fallbackDamage": 18}, "ngDash": {"count": 3, "length": 250, "width": 30, "time": 0.28, "damage": 30}},
+  "hwasan": {"key": "boss_hwasan", "name": "정파제일검 매화검존 백청", "def": 0.72, "line": "화산의 절정에 발을 들였군. 네 검이 매화 한 송이라도 벨 수 있는지 보겠다.", "hp": 10500, "speed": 50, "damage": 31, "sizeMult": 1.8, "telegraph": 0.75, "interval": 1.85, "patterns": ["hs_blossom", "hs_blink", "hs_fan", "hs_storm"], "hsBlossom": {"waves": 3, "radius": 135, "damage": 30}, "hsBlink": {"count": 4, "length": 270, "width": 26, "time": 0.22, "damage": 32}, "hsFan": {"count": 7, "spread": 70, "speed": 155, "damage": 20}, "hsStorm": {"petals": 24, "radius": 190, "damage": 34}}
  },
  "elites": {
   "1": {

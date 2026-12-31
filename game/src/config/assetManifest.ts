@@ -229,6 +229,23 @@ const LIST: [string, number, number][] = [
   ['deco_ng_rail_h', 140, 52],
   ['deco_ng_wall_d', 116, 80],
   ['deco_ng_rail_d', 116, 80],
+  ['bg_map5', 640, 1080],
+  ['tile_hwasan', 512, 512],
+  ['hwasan_disciple', 48, 48],
+  ['hwasan_duelist', 48, 48],
+  ['hwasan_taoist', 48, 48],
+  ['hwasan_elder', 48, 48],
+  ['boss_hwasan', 64, 64],
+  ['deco_hs_plum', 112, 112],
+  ['deco_hs_stele', 96, 112],
+  ['deco_hs_dummy', 72, 96],
+  ['deco_hs_petals', 128, 84],
+  ['deco_hs_lantern', 64, 96],
+  ['deco_hs_rack', 96, 92],
+  ['deco_hs_rock_h', 140, 52],
+  ['deco_hs_rail_h', 140, 52],
+  ['deco_hs_rock_d', 116, 80],
+  ['deco_hs_rail_d', 116, 80],
 ];
 // color는 파일 로딩 실패 시의 대체 도형 색
 export const ASSETS: Asset[] = LIST.map(([key, w, h]) => ({ key, path: `custom/${key}.png`, w, h, color: '#8a6d3b' }));
@@ -281,4 +298,9 @@ export const ANIMS: [string, string, number, number, number, number][] = [
   ['namgung_cultivator', 'namgung_cultivator', 0, 3, 7, -1], ['namgung_cultivator_atk', 'namgung_cultivator', 4, 7, 7, 0],
   ['namgung_guardian', 'namgung_guardian', 0, 3, 8, -1], ['namgung_guardian_atk', 'namgung_guardian', 4, 7, 9, 0],
   ['boss_namgung', 'boss_namgung', 0, 3, 6, -1], ['boss_namgung_atk', 'boss_namgung', 4, 7, 8, 0],
+  ['hwasan_disciple', 'hwasan_disciple', 0, 3, 9, -1], ['hwasan_disciple_atk', 'hwasan_disciple', 4, 7, 10, 0],
+  ['hwasan_duelist', 'hwasan_duelist', 0, 3, 11, -1], ['hwasan_duelist_atk', 'hwasan_duelist', 4, 7, 11, 0],
+  ['hwasan_taoist', 'hwasan_taoist', 0, 3, 7, -1], ['hwasan_taoist_atk', 'hwasan_taoist', 4, 7, 7, 0],
+  ['hwasan_elder', 'hwasan_elder', 0, 3, 8, -1], ['hwasan_elder_atk', 'hwasan_elder', 4, 7, 9, 0],
+  ['boss_hwasan', 'boss_hwasan', 0, 3, 6, -1], ['boss_hwasan_atk', 'boss_hwasan', 4, 7, 8, 0],
 ];

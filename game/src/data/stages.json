@@ -111,5 +111,22 @@
    "atk": 2.4,
    "tempo": 1.38
   }
+ },
+ {
+  "id": "hwasan",
+  "name": "화산 절정",
+  "tile": "tile_hwasan",
+  "req": "ice",
+  "info": "매화가 만개한 험준한 절정, 검흔 가득한 수련장\n보스: 정파제일검 매화검존 백청",
+  "talk": "stage6",
+  "hpMult": 5.2,
+  "atkMult": 3.1,
+  "speedMult": 1.38,
+  "rate": 2.65,
+  "boss": {
+   "hp": 3.0,
+   "atk": 2.6,
+   "tempo": 1.42
+  }
  }
 ]

@@ -21,6 +21,7 @@ import { updateWeapons } from '../systems/weapons';
 import { updateEnemies, updateBullets, type Bullet } from '../systems/enemies';
 import { spawnBoss, updateBoss } from '../systems/boss';
 import { needXp, rollChoices, type Owned } from '../systems/growth';
+import { addRandomItem } from '../systems/items';
 import { combatStats, markCleared, masteryBonus, settle, type Mastery } from '../systems/meta';
 import { bossTier, mergeLevelOf, realmPlus, nextBossAt, maxLv, difficulty, hitCap } from '../systems/levels';
 import { bossChoice } from '../systems/bossChoice';
@@ -41,7 +42,7 @@ import { buffMods, updateBuffs, type SkillBuff } from '../systems/combat/buffs';
 import { drawMarks, type Mark } from '../systems/telegraph';
 import { uniques } from '../systems/items';
 import { load } from '../systems/save';
-import { updateBeacons, updateBoxes, updatePickups, type Pickup } from '../systems/drops';
+import { collectAll, updateBeacons, updateBoxes, updatePickups, type Pickup } from '../systems/drops';
 import { trainingPanel } from '../systems/training';
 import STAGES from '../data/stages.json';
 import MERGES from '../data/merges.json';
@@ -79,6 +80,8 @@ export default class Battle extends Phaser.Scene {
   tally = { crit: 0, brk: 0, boss: 0, move: 0, well: 0, siphon: 0, raid: 0, eboss: 0 };
   honwonUsed = false; invuln = 0; air = 0; dashT = 0; dashCd = 0; dashMax = 3; fxCount = 0; textCount = 0;
   over: '' | 'dead' | 'win' = ''; paused = false;
+  /** 절대 벽(매화검존)에게 패배 */
+  wallDefeat = false;
   plus = 0; mergeLv = 5; relic = new Set<string | undefined>(); gauntletN = 0; hyunmuAt = 0; boltAt = 0; bloodAt = 0; dragonAt = 0; windAt = 0; windUntil = 0; windCrit = false; endless = false; bossKilled = false; choosing = false; nextBoss = 0; bonusNeigong = 0; waveWarn = 0;
   raid!: Raid; raidWarn = 0; orbAt = 0;
   ice?: Ice; stageHook?: StageHook;
@@ -105,7 +108,7 @@ export default class Battle extends Phaser.Scene {
     const stats = combatStats(), stage = STAGES.find(x => x.id === data.stage) ?? STAGES[0];
     Object.assign(this, { stats, mastery: masteryBonus(), stage: stage.id, skillBuffs: {}, scrolls: 0, scrollsUsed: 0, scrollMiss: 0, scrollAt: 0, runBanned: new Set<string>(), runBanCount: 0, pickups: [], boxTimer: DROPS.box.interval, silver: 0, stones: 0,
       tally: { crit: 0, brk: 0, boss: 0, move: 0, well: 0, siphon: 0, raid: 0, eboss: 0 }, killsBy: {}, bossBy: {}, passiveSec: {}, frostAdd: 0, frostAt: 0, hp: stats.hp, time_: 0, kills: 0, spawnAcc: 0, level: 1, xp: 0, pending: 0, rerolls: stats.rerolls, speed: 1,
-      honwonUsed: false, siphonN: 0, siphonAt: 0, baseArea: stats.area, invuln: 0, air: 0, jumpCd: 0, ghost: 0, outline: [], dashT: 0, dashCd: 0, fxCount: 0, textCount: 0, over: '', paused: false, boss: undefined, aura: undefined,
+      honwonUsed: false, wallDefeat: false, siphonN: 0, siphonAt: 0, baseArea: stats.area, invuln: 0, air: 0, jumpCd: 0, ghost: 0, outline: [], dashT: 0, dashCd: 0, fxCount: 0, textCount: 0, over: '', paused: false, boss: undefined, aura: undefined,
       relic: relicSet(), gauntletN: 0, hyunmuAt: 0, boltAt: 0, bloodAt: 0, dragonAt: 0, windAt: 0, windUntil: 0, windCrit: false,
       uniq: uniques(), banned: new Set(load().banned), jiangshi: 0, casts: 0, boltFx: 0, frostTick: 0, swords: [], frost: [], buff: 0, beaconTimer: STAGES.find(x => x.id === stage.id)!.beacon?.first ?? 0,
       glide: { x: 0, y: 0, spark: 0 }, completedEvolutions: new Set(), damage: {}, shots: [], bullets: [], marks: [], blades: [], queue: [], lunge: { t: 0, vx: 0, vy: 0 },
@@ -270,11 +273,26 @@ export default class Battle extends Phaser.Scene {
     this.hp = Math.max(1, this.hp); // 보스와 동시에 쓰러진 경우
     this.setPaused(this.pending > 0);
   }
+  /** 절대 벽의 필살: 혼원단·무적·대시를 모두 무시. 수련장은 보스만 치움 */
+  triggerWallDefeat() {
+    if (this.over) return;
+    if (this.training) {
+      this.boss?.destroy(); this.boss = undefined; this.marks = this.marks.filter(m => m.mob); this.invuln = 0;
+      return;
+    }
+    this.wallDefeat = true; this.hp = 0;
+    this.end('dead');
+  }
   end(result: 'dead' | 'win') {
     if (this.over || this.training) return;
     this.over = result; this.anims.pauseAll(); this.tweens.pauseAll();
+    // 연출 도중 다른 경로(정산 종료 등)로 끝나도 벽 패배로 처리
+    if (result === 'dead' && this.boss?.getData('wallTriggered')) this.wallDefeat = true;
+    const wall = this.wallDefeat;
+    // 벽 패배는 격파와 같은 전리품을 지급: 바닥 전리품 회수 + 보스 은자
+    if (wall) { collectAll(this); this.silver += DROPS.bossSilver * this.stats.silver; }
     // 보스전 패배 기록 (7지역 해금용)
-    if (result === 'dead' && this.boss?.active) {
+    if (result === 'dead' && (wall || this.boss?.active)) {
       const sv = load();
       if (!sv.defeatedBy.includes(this.stage)) { sv.defeatedBy.push(this.stage); persist(); }
     }
@@ -284,7 +302,9 @@ export default class Battle extends Phaser.Scene {
     if (record) stats[key] = seconds;
     const reward = settle({ ...this.tally, kills: this.kills, seconds: this.time_, silver: this.silver * (mode.sura ? 1.8 : 1), suraWin: mode.sura && this.bossKilled ? 1 : 0, sura: mode.sura, neigongMult: mode.sura ? 1.6 : 1, stones: this.stones, bonusNeigong: this.bonusNeigong,
       jiangshi: this.jiangshi, killsBy: this.killsBy, bossBy: this.bossBy, passiveSec: this.passiveSec }, this.bossKilled ? this.stage : undefined);
-    const data = { sura: mode.sura, stage: this.stage, win: this.bossKilled, endless: this.endless, record, best: stats[key] ?? 0, level: this.level, kills: this.kills, seconds: this.time_, damage: this.damage, reward };
+    // 격파 보상 장비. clearedStage를 넘기지 않으므로 cleared에는 남지 않음
+    if (wall) { reward.item = addRandomItem(mode.sura ? ITEMS.bossWeights.map((n, i) => n * (1 + i)) : ITEMS.bossWeights); persist(); }
+    const data = { wall, sura: mode.sura, stage: this.stage, win: this.bossKilled, endless: this.endless, record, best: stats[key] ?? 0, level: this.level, kills: this.kills, seconds: this.time_, damage: this.damage, reward };
     this.time.delayedCall(700, () => { this.scene.stop('ui'); this.scene.start('result', data); });
   }
 
@@ -390,7 +410,10 @@ export default class Battle extends Phaser.Scene {
     // 선택 창이 뜬 프레임에는 사망·레벨업 판정을 미룸
     if (this.over || this.choosing) return;
     if (this.training) { this.xp = 0; if (this.hp <= 0 && !this.revive()) this.hp = this.stats.hp; return; }
-    if (this.hp <= 0 && !this.revive()) { this.end('dead'); return; }
+    // 벽 연출 중에는 혼원단을 소모하지 않고 레벨업 창도 띄우지 않음
+    const walled = !!this.boss?.getData('wallTriggered');
+    if (this.hp <= 0 && (walled || !this.revive())) { this.end('dead'); return; }
+    if (walled) return;
     while (this.level < maxLv() && this.xp >= needXp(this.level)) { this.xp -= needXp(this.level); this.level++; this.pending++; sfx('level'); }
     if (this.level >= maxLv()) this.xp = needXp(this.level);
     // 선택지가 회복뿐이면 창 없이 자동 지급

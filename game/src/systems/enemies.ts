@@ -54,6 +54,7 @@ export function shoot(s: Battle, x: number, y: number, a: number, speed: number,
   const o = s.add.image(x, y, s.stage === 'battlefield' ? 'proj_blood' : 'proj_talisman').setRotation(a).setDepth(6);
   if (chill) o.setTint(0x9fe8ff).setTintMode(Phaser.TintModes.FILL);
   else if (s.stage === 'namgung') o.setTint(0x6cd8ff).setTintMode(Phaser.TintModes.FILL);
+  else if (s.stage === 'hwasan') o.setTint(0xff78b4).setTintMode(Phaser.TintModes.FILL);
   s.bullets.push({ o, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 6, dmg, chill });
 }
 

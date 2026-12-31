@@ -6,6 +6,7 @@
  "bossAt": 600,
  "bossSpawnRate": 0.3,
  "stages": {
+  "hwasan": [{"from": 0, "mix": {"hwasan_disciple": 6, "hwasan_duelist": 4}}, {"from": 90, "mix": {"hwasan_disciple": 4, "hwasan_duelist": 3, "hwasan_taoist": 3}}, {"from": 180, "mix": {"hwasan_disciple": 3, "hwasan_duelist": 3, "hwasan_taoist": 3, "hwasan_elder": 1}}, {"from": 330, "mix": {"hwasan_disciple": 2, "hwasan_duelist": 4, "hwasan_taoist": 3, "hwasan_elder": 2}}],
   "namgung": [{"from": 0, "mix": {"namgung_disciple": 6, "namgung_duelist": 4}}, {"from": 90, "mix": {"namgung_disciple": 4, "namgung_duelist": 3, "namgung_cultivator": 3}}, {"from": 210, "mix": {"namgung_disciple": 3, "namgung_duelist": 4, "namgung_cultivator": 3}}, {"from": 360, "mix": {"namgung_disciple": 3, "namgung_duelist": 4, "namgung_cultivator": 4}}],
   "bamboo": [
    {
@@ -129,6 +130,7 @@
   ]
  },
  "rush": {
+  "hwasan": [{"at": 180, "groups": [{"type": "hwasan_duelist", "n": 6, "swift": true}, {"type": "hwasan_taoist", "n": 2}, {"type": "hwasan_disciple", "n": 1, "elite": true}]}, {"at": 300, "groups": [{"type": "hwasan_duelist", "n": 8, "swift": true}, {"type": "hwasan_taoist", "n": 3}, {"type": "hwasan_disciple", "n": 1, "elite": true}, {"type": "hwasan_duelist", "n": 1, "elite": true}]}, {"at": 420, "groups": [{"type": "hwasan_duelist", "n": 10, "swift": true}, {"type": "hwasan_taoist", "n": 4}, {"type": "hwasan_disciple", "n": 1, "elite": true}, {"type": "hwasan_duelist", "n": 1, "elite": true}]}, {"at": 540, "groups": [{"type": "hwasan_duelist", "n": 12, "swift": true}, {"type": "hwasan_taoist", "n": 5}, {"type": "hwasan_disciple", "n": 2, "elite": true}, {"type": "hwasan_duelist", "n": 1, "elite": true}]}],
   "namgung": [{"at": 180, "groups": [{"type": "namgung_duelist", "n": 6, "swift": true}, {"type": "namgung_cultivator", "n": 2}, {"type": "namgung_disciple", "n": 1, "elite": true}]}, {"at": 300, "groups": [{"type": "namgung_duelist", "n": 8, "swift": true}, {"type": "namgung_cultivator", "n": 3}, {"type": "namgung_disciple", "n": 1, "elite": true}, {"type": "namgung_duelist", "n": 1, "elite": true}]}, {"at": 420, "groups": [{"type": "namgung_duelist", "n": 10, "swift": true}, {"type": "namgung_cultivator", "n": 4}, {"type": "namgung_disciple", "n": 1, "elite": true}, {"type": "namgung_duelist", "n": 1, "elite": true}]}, {"at": 540, "groups": [{"type": "namgung_duelist", "n": 12, "swift": true}, {"type": "namgung_cultivator", "n": 5}, {"type": "namgung_disciple", "n": 2, "elite": true}, {"type": "namgung_duelist", "n": 1, "elite": true}]}],
   "bamboo": [
    {

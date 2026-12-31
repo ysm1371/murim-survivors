@@ -20,6 +20,7 @@ const SETS: Record<string, Deco[]> = {
 /** 2·3지역: 밑동 원 [폭 대비 x, 반경]. 긴 목책은 3개를 이어 캡슐로 */
 const LONG: [number, number][] = [[0.2, 15], [0.5, 15], [0.8, 15]];
 const SOLID: Record<string, [string, number, [number, number][]][]> = {
+  hwasan: [['deco_hs_plum', 14, [[0.5, 14]]], ['deco_hs_stele', 8, [[0.5, 17]]], ['deco_hs_dummy', 8, [[0.5, 13]]], ['deco_hs_lantern', 10, [[0.5, 12]]], ['deco_hs_rack', 8, [[0.35, 15], [0.65, 15]]]],
   namgung: [['deco_ng_pine', 14, [[0.5, 14]]], ['deco_ng_statue', 8, [[0.5, 17]]], ['deco_ng_brazier', 8, [[0.5, 15]]], ['deco_ng_lantern', 10, [[0.5, 12]]], ['deco_ng_rack', 8, [[0.35, 15], [0.65, 15]]]],
   ice: [['deco_ice_pine', 20, [[0.5, 14]]], ['deco_ice_crystal', 14, [[0.36, 15], [0.64, 15]]], ['deco_ice_stele', 8, [[0.5, 16]]]],
   canyon: [['deco_canyon_wall', 15, LONG], ['deco_canyon_barricade', 15, LONG], ['deco_canyon_spikes', 15, LONG], ['deco_canyon_outpost', 15, LONG],
@@ -28,12 +29,14 @@ const SOLID: Record<string, [string, number, [number, number][]][]> = {
 };
 /** 규칙 D: 2지역 그림자 [폭 대비 x, 밑에서 올린 높이 비율, 폭 비율]. 지면이 그려진 프롭(3지역)은 없음 */
 const SHADE: Record<string, [number, number, number][]> = {
+  deco_hs_plum: [[0.5, 0.08, 0.34]], deco_hs_stele: [[0.5, 0.09, 0.6]], deco_hs_dummy: [[0.5, 0.08, 0.45]], deco_hs_lantern: [[0.5, 0.08, 0.5]], deco_hs_rack: [[0.5, 0.1, 0.65]],
   deco_ng_pine: [[0.5, 0.08, 0.34]], deco_ng_statue: [[0.5, 0.09, 0.6]], deco_ng_brazier: [[0.5, 0.1, 0.55]], deco_ng_lantern: [[0.5, 0.08, 0.5]], deco_ng_rack: [[0.5, 0.1, 0.65]],
   deco_canyon_wall: [[0.5, 0.12, 0.72]], deco_canyon_barricade: [[0.5, 0.14, 0.62]], deco_canyon_outpost: [[0.5, 0.13, 0.68]], deco_canyon_rock: [[0.5, 0.15, 0.66]],
   deco_canyon_spikes: [[0.12, 0.17, 0.2], [0.36, 0.1, 0.22], [0.55, 0.15, 0.2], [0.72, 0.23, 0.2], [0.88, 0.31, 0.18]],
   deco_canyon_pine: [[0.41, 0.14, 0.3], [0.67, 0.1, 0.18], [0.86, 0.18, 0.16]],
 };
 const FLAT: Record<string, [string, number, number][]> = {
+  hwasan: [['deco_hs_petals', 0.34, DEPTH_GROUND_FX + 0.02]],
   namgung: [['deco_ng_mosaic', 0.28, DEPTH_GROUND_FX + 0.02]],
   ice: [['deco_ice_patch', 0.4, 0.2]],
   canyon: [['deco_canyon_patch', 0.4, 0.2]],
@@ -46,6 +49,12 @@ const row = (r: number): Circles => [[-48, 0, r], [-16, 0, r], [16, 0, r], [48, 
 type Vault = { key: string; crack?: boolean; circles: Circles };
 const diag: Circles = [[-34, -12, 18], [0, 4, 18], [34, 20, 18]];
 const VAULTS: Record<string, Vault[]> = {
+  hwasan: [
+    { key: 'deco_hs_rock_h', circles: row(15) },
+    { key: 'deco_hs_rail_h', circles: row(13) },
+    { key: 'deco_hs_rock_d', circles: diag },
+    { key: 'deco_hs_rail_d', circles: diag },
+  ],
   namgung: [
     { key: 'deco_ng_wall_h', circles: row(15) },
     { key: 'deco_ng_rail_h', circles: row(13) },

@@ -9,7 +9,7 @@ import { bossOf } from '../systems/boss';
 import ITEMS from '../data/items.json';
 import { itemName, statText } from '../systems/items';
 
-export interface ResultData { stage: string; win: boolean; endless?: boolean; record?: boolean; best?: number; level: number; kills: number; seconds: number; sura?: boolean; damage: Record<string, number>; reward: Reward }
+export interface ResultData { stage: string; wall?: boolean; win: boolean; endless?: boolean; record?: boolean; best?: number; level: number; kills: number; seconds: number; sura?: boolean; damage: Record<string, number>; reward: Reward }
 
 export default class Result extends Menu {
   result!: ResultData;
@@ -19,7 +19,8 @@ export default class Result extends Menu {
   draw() {
     const { w, h, wide, result: r } = this, sec = Math.floor(r.seconds);
     this.headH = wide ? 56 : 70;
-    this.label(w / 2, wide ? 20 : 30, (r.sura ? '[수라 보너스] ' : '') + (r.endless ? '무한 생존 종료' : r.win ? `승리! ${bossOf(r.stage).name} 처치` : '쓰러졌다'), 22, r.win ? '#ffe28a' : '#ff8080');
+    const title = this.label(w / 2, wide ? 20 : 30, (r.sura ? '[수라 보너스] ' : '') + (r.wall ? '벽에 가로막힘 — 매화검존 백청의 ???? (보상 전액 정산)' : r.endless ? '무한 생존 종료' : r.win ? `승리! ${bossOf(r.stage).name} 처치` : '쓰러졌다'), 22, r.win ? '#ffe28a' : r.wall ? '#ff8ac0' : '#ff8080');
+    if (r.wall) this.fit(title, w - 20);
     this.label(w / 2, wide ? 44 : 58, `레벨 ${r.level} · 처치 ${r.kills} · ${Math.floor(sec / 60)}분 ${sec % 60}초${r.endless ? (r.record ? ' · 최고 기록!' : ` · 최고 ${Math.floor(r.best! / 60)}분 ${r.best! % 60}초`) : ''}`, 13);
 
     const total = Object.values(r.damage).reduce((a, b) => a + b, 0) || 1;
