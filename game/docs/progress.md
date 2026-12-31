@@ -495,3 +495,4 @@
 - fix-map-cohesion-bugs-01 (v1.5.2): 비영검무 직선 3줄 제거 · 잡몹·정예 베기 예고 간소화+도트 참격 · 5·6지역 접지 그림자·프롭 0.79배·장애물 재배치 · 남궁 난간 tint·남궁/화산 바닥 대비 16% 완화(PNG 미수정). check-assets 통과, tsc·build·실기기 미확인
 - balance-stage56-hp-01 (v1.5.2): 5·6지역 일반 몹 체력 4지역 상한 고정(hpMult 3.6·기본 HP 하향), 남궁천·백청 보스 배율 2.2·HP·방어력 완화, CLAUDE.md 상한 규칙 추가. check-assets 통과, tsc·build·실기기 미확인
 - vfx-pixelfx-overhaul-01 (v1.5.2, 2026-12-31): pixelfx 구운 pfx_* 13시트로 신규 무공·남궁천·백청·잡몹 베기 VFX 교체, 도형 도장·직선 광선·흰 섬광 삭제. check-assets 통과, tsc·build·실기기 미확인
+- vfx-skill-rework-02 (v1.5.3, 2026-12-31): 무공 12종·남궁천·백청 이펙트 재설계(일섬·팔괘진·보스 전용 도트 4종+매화 찌르기 시트), 창천무애 사거리 230·쿨 2.4·피해 24, 매화·제왕 대상 3명+레벨당 1. 빙룡·혈해 롤백 플래그. check-assets 통과, tsc·build·실기기 미확인

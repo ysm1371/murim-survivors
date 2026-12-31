@@ -8,7 +8,7 @@ import FX from '../data/fx.json';
 import MERGES from '../data/merges.json';
 import { safePlay } from './anim';
 import { fx, hit } from './damage';
-import { blade, burst, ember, ghost, glow, motes, petals, playVfx, px, scatter, spindle, take, pfx } from './vfx';
+import { blade, burst, ember, ghost, petals, playVfx, px, scatter, spindle, take, pfx, cleaveLine, groundMark, shockRing } from './vfx';
 import { bodyY, depthAt, DEPTH_GROUND_FX, FALL_ORIGIN_Y, flat, footY, GROUND_SQUASH, HERO_FOOT } from './ground';
 import { baguaArray, emperorSword, plum24Swords, sword36, taiji, tathagata, thunderBlade } from './ultimate';
 import { triggerSkillBuff } from './combat/buffs';
@@ -101,6 +101,8 @@ function needleRain(s: Battle, n: number, field: number, splash: number, dmg: nu
     });
   }
 }
+/** 롤백 플래그: true면 기존 직선 몸통 띠·직선 서리 균열 */
+const USE_LEGACY_ICE_DRAGON_TRAIL: boolean = false;
 /** 만년빙룡창: 빙룡 돌진(직선 관통) → 바닥 서리 균열 → 좌·중·우 빙주 도미노 → 쇄빙 */
 function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spikes: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), ex = x + c * len, ey = y + v * len;
@@ -111,8 +113,10 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
       const wave = Math.sin(step * 1.1) * w * 0.24, bx = head.x - c * w * 0.55 - v * wave, by = head.y - v * w * 0.55 + c * wave;
       if (step % 2 === 0) ghost(s, head, 0x8fd8ff, 0.45, 220);
       // 몸통 파동: 물결치며 남는 냉기 덩어리
-      const body = take(s, 'ghost', () => s.add.ellipse(bx, by, w * 0.6, w * 0.42, step % 2 ? 0x6cc4f0 : 0xd8f6ff, 0.34).setRotation(a).setDepth(6.6));
-      if (body) s.tweens.add({ targets: body, scaleX: 1.5, scaleY: 0.25, alpha: 0, duration: 360, onComplete: () => body.destroy() });
+      if (USE_LEGACY_ICE_DRAGON_TRAIL) {
+        const body = take(s, 'ghost', () => s.add.ellipse(bx, by, w * 0.6, w * 0.42, step % 2 ? 0x6cc4f0 : 0xd8f6ff, 0.34).setRotation(a).setDepth(6.6));
+        if (body) s.tweens.add({ targets: body, scaleX: 1.5, scaleY: 0.25, alpha: 0, duration: 360, onComplete: () => body.destroy() });
+      } else frostWake(s, bx, by, w);
       for (let j = 0; j < 3; j++) {
         const side = Phaser.Math.FloatBetween(-0.55, 0.55) * w;
         px(s, bx - v * side, by + c * side, [0xffffff, 0xbfeaff, 0x6cb8f0][j], -c * 16, -v * 16 + 8, 420, Phaser.Math.Between(3, 5))?.setAngle(45);
@@ -146,8 +150,30 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
     });
   }
 }
+/** 빙룡 뒤에 흩어지는 서리 안개와 마름모 빙정 */
+function frostWake(s: Battle, x: number, y: number, w: number) {
+  const R = Phaser.Math.FloatBetween;
+  const mist = take(s, 'ghost', () => s.add.circle(x + R(-0.2, 0.2) * w, y + R(-0.2, 0.2) * w, w * R(0.12, 0.2), 0xd8f6ff, 0.22).setDepth(6.55));
+  if (mist) s.tweens.add({ targets: mist, scale: 1.7, alpha: 0, duration: 340, onComplete: () => mist.destroy() });
+  for (let i = 0; i < 2; i++) shard(s, x + R(-0.45, 0.45) * w, y + R(-0.45, 0.45) * w, R(5, 11), 6.6, 380);
+}
+/** 빙정 파편 하나: 길쭉한 마름모 */
+function shard(s: Battle, x: number, y: number, len: number, depth: number, ms: number) {
+  const g = take(s, 'ghost', () => s.add.graphics().setPosition(x, y).setDepth(depth));
+  if (!g) return;
+  g.setRotation(Phaser.Math.FloatBetween(0, Math.PI)).fillStyle(Phaser.Math.RND.pick([0xffffff, 0xbfeaff, 0x6cb8f0]), 0.9)
+    .fillPoints([[-len / 2, 0], [0, -len / 5], [len / 2, 0], [0, len / 5]].map(([a, b]) => new Phaser.Math.Vector2(a, b)), true);
+  s.tweens.add({ targets: g, alpha: 0, y: y + 5, delay: ms * 0.5, duration: ms * 0.5, onComplete: () => g.destroy() });
+}
 /** 빙주 아래에 먼저 깔리는 납작한 청백 서리 균열 */
 function frostPatch(s: Battle, x: number, y: number, r: number) {
+  if (!USE_LEGACY_ICE_DRAGON_TRAIL) {
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2, d = r * Math.sqrt(Math.random()) * 1.2;
+      shard(s, x + Math.cos(a) * d, y + Math.sin(a) * d * GROUND_SQUASH, Phaser.Math.Between(6, 13), DEPTH_GROUND_FX, 1600);
+    }
+    return;
+  }
   const g = take(s, 'ghost', () => s.add.graphics().setPosition(x, y).setDepth(DEPTH_GROUND_FX));
   if (!g) return;
   g.fillStyle(0x6cb8e8, 0.3).fillEllipse(0, 0, r * 2.2, r * 2.2 * GROUND_SQUASH).fillStyle(0xe4f8ff, 0.3).fillEllipse(0, 0, r * 1.2, r * 1.2 * GROUND_SQUASH);
@@ -192,6 +218,8 @@ function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
     s.tweens.add({ targets: o.setScale(0.35), scale: 1.25, duration: ms, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
   }
 }
+/** 롤백 플래그: true면 기존 꺾은선 바닥 균열 */
+const USE_LEGACY_BLOOD_SEA_TRAIL: boolean = false;
 /** 혈해멸절도: X자 교차 혈참 2연속 → 바닥 직선 균열 → 직선 연쇄 혈구 폭발(70%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
@@ -223,7 +251,7 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     }
   }));
   const fy = y + HERO_FOOT, hurt = new Set<Sprite>();
-  s.later(0.20, () => {
+  const legacyTrail = () => {
     const pts = [new Phaser.Math.Vector2(x + c * 16, fy + v * 16)];
     for (let i = 1; i <= 12; i++) {
       const d = 16 + (R - 16) * i / 12, side = (i % 2 ? 1 : -1) * Phaser.Math.Between(0, 2);
@@ -233,6 +261,16 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     for (const [width, color] of [[11, 0x2a0208], [5, 0xc81428], [1.5, 0xff9088]]) g.lineStyle(width, color, 0.95).strokePoints(pts);
     for (let i = 2; i < 12; i += 2) g.lineStyle(2.5, 0x9a0c1c, 0.9).lineBetween(pts[i].x, pts[i].y, pts[i].x - v * (i % 4 ? 24 : -24) + c * 12, pts[i].y + c * (i % 4 ? 24 : -24) + v * 12);
     s.tweens.add({ targets: g, alpha: 0, delay: 480, duration: 320, onComplete: () => g.destroy() });
+  };
+  s.later(0.20, () => {
+    if (USE_LEGACY_BLOOD_SEA_TRAIL) return legacyTrail();
+    // 시작이 굵고 끝으로 날카롭게 좁아지는 검붉은 검강
+    const len = R - 16, mid = 16 + len / 2;
+    cleaveLine(s, x + c * mid, fy + v * mid, a, len, [[22, 0x1a0006, 0.85], [12, 0xb00c20, 0.95], [3, 0xff9088, 1]], { peak: 0.08, hold: 420, ms: 280, depth: DEPTH_GROUND_FX + 0.2 });
+    for (let i = 0; i < 16; i++) {
+      const d = 16 + len * i / 16, side = i % 2 ? 1 : -1;
+      px(s, x + c * d, fy + v * d, i % 3 ? 0xd81828 : 0xff8070, -v * side * Phaser.Math.Between(6, 18), c * side * Phaser.Math.Between(6, 18) - 8, 380, 2);
+    }
   });
   for (let i = 0; i < blasts; i++) {
     const d = R * (i + 0.8) / blasts, qx = x + c * d, qy = fy + v * d;
@@ -249,15 +287,16 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     });
   }
 }
-/** 매화검법: 0.07초 간격 타-타-탓 3연속 찌르기 (중앙 → -12° → +12°). 한 적은 한 번만 맞음 */
+/** 매화검법: 0.07초 간격 타-타-탓 3연속 찌르기 (중앙 → -10° → +10°). 한 적은 한 번만 맞음 */
 function plumThrusts(s: Battle, dir: number, R: number, half: number, dmg: number, src: string) {
-  const seen = new Set<Sprite>(), lean = Phaser.Math.DegToRad(12);
+  const seen = new Set<Sprite>(), lean = Phaser.Math.DegToRad(10);
   [0, -lean, lean].forEach((off, j) => s.later(j * 0.07, () => {
     const h = s.hero, a = dir + off, c = Math.cos(a), v = Math.sin(a), last = j === 2;
     const tx = h.x + c * R, ty = h.y + v * R;
     s.swing(a); sfx('swish');
-    pfx(s, 'plum_slash', h.x + c * R * 0.55, h.y + v * R * 0.55, { w: R * (last ? 1.25 : 1), ms: last ? 260 : 180, rot: a + 0.66, depth: 6.4 });
-    petals(s, tx, ty, 3, 30);
+    // 시트 속 찌르기 길이는 프레임 폭의 약 0.59
+    pfx(s, 'plum_thrust', h.x + c * 10, h.y + v * 10, { w: R * (last ? 1.85 : 1.65), ms: last ? 230 : 170, rot: a, depth: 6.4 });
+    petals(s, tx, ty, Phaser.Math.Between(2, 3), 18);
     if (last) sfx('crit');
     // 각 찌르기의 판정 폭을 합치면 기존 부채꼴(±arc/2)과 같음
     for (const f of area(s, h.x, h.y, R / s.stats.area)) {
@@ -266,31 +305,51 @@ function plumThrusts(s: Battle, dir: number, R: number, half: number, dmg: numbe
     }
   }));
 }
-/** 창천무애검법: 창천 검기가 조준선을 따라 관통 */
-function skyWave(s: Battle, a: number, len: number, w: number) {
-  pfx(s, 'sky_beam', s.hero.x, s.hero.y, { w: len * 1.05, h: w * 3.2, ms: 320, rot: a, depth: 6.5 });
+/** 창천무애검법: 조준선을 단숨에 긋는 창천청·백금 일섬 + 검압 파편 */
+function skySlash(s: Battle, a: number, len: number, w: number) {
+  const c = Math.cos(a), v = Math.sin(a), x = s.hero.x + c * len / 2, y = s.hero.y + v * len / 2;
+  cleaveLine(s, x, y, a, len, [[w * 0.75, 0x1a5fb8, 0.55], [w * 0.38, 0x48c8ff, 0.95], [3, 0xfff4c8, 1]], { peak: 0.62, hold: 70, depth: 6.5 });
+  // 갈라진 틈의 가는 잔선
+  s.later(0.05, () => cleaveLine(s, x - v * 5, y + c * 5, a + 0.025, len * 0.8, [[2, 0xbfe8ff, 0.85]], { ms: 190, depth: 6.4 }));
+  for (let i = 0; i < 12; i++) {
+    const d = len * (i + 0.5) / 12, side = i % 2 ? 1 : -1, k = Phaser.Math.Between(8, 22);
+    px(s, s.hero.x + c * d, s.hero.y + v * d, i % 3 ? 0x8fdcff : 0xfff0b0, -v * side * k + c * 8, c * side * k + v * 8, 260, 2 + i % 2);
+  }
 }
-/** 천살연기공 발동: 0.3초 암적 폭기. 주인공보다 아래에 깔음 */
+/** 천살연기공 발동: 얇은 검붉은 충격파 1회 + 기운 입자 10개 */
 function cheonsalBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('fire_blast'); sfx('blood_slash');
-  pfx(s, 'crimson_burst', x, fy, { w: r * 2, ms: 300, depth: s.hero.depth - 0.05, alpha: 0.85 });
+  shockRing(s, x, fy, r, 0x8a0c24, 0xff3848);
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5;
+    px(s, x + Math.cos(a) * 16, fy + Math.sin(a) * 16 * GROUND_SQUASH, i % 2 ? 0xc01830 : 0x5a0614, Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45 * GROUND_SQUASH, 300, 3)?.setDepth(DEPTH_GROUND_FX + 0.3);
+  }
   s.cameras.main.shake(100, 0.004);
 }
-/** 팔문둔갑·파천 발동: 0.3초 청옥 파동. 주인공보다 아래에 깔음 */
+/** 팔문둔갑·파천 발동: 청금빛 원형 역장 파동 1회 */
 function gatesBurst(s: Battle, x: number, fy: number, r: number) {
-  sfx('wind_kick'); sfx('thunder');
-  pfx(s, 'jade_wave', x, fy, { w: r * 2, ms: 300, depth: s.hero.depth - 0.05, alpha: 0.8 });
+  sfx('wind_kick');
+  shockRing(s, x, fy, r, 0x48c8ff, 0xffd35a);
   s.cameras.main.shake(90, 0.003);
 }
-/** 버프 지속 중 몸 주변에 남는 기운 */
-function buffTrail(s: Battle, id: string, dt: number) {
-  if (!((s.skillBuffs[id]?.on ?? 0) > 0) || Math.floor(s.time_ / 0.09) === Math.floor((s.time_ - dt) / 0.09)) return;
-  const h = s.hero, fy = h.y + HERO_FOOT;
-  if (id === 'cheonsal_aura') motes(s, h.x, fy, 18, [0xff1838, 0xa00c28, 0x8a2070], 2, 42);
-  else {
-    motes(s, h.x, fy, 16, [0x48f0d8, 0xc8fff0], 2, 12);
-    ghost(s, h, 0x38e8d0, 0.24, 220)?.setTintMode(Phaser.TintModes.FILL).setBlendMode('ADD');
+/** 버프 지속 중 발밑의 얇은 기류 윤곽. 씬·버프마다 하나만 만들고 스스로 따라다님 */
+const buffRings = new WeakMap<Battle, Set<string>>();
+function buffTrail(s: Battle, id: string) {
+  const made = buffRings.get(s) ?? new Set<string>();
+  if (!((s.skillBuffs[id]?.on ?? 0) > 0) || made.has(id)) return;
+  buffRings.set(s, made.add(id));
+  const red = id === 'cheonsal_aura', g = s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.25);
+  for (const [color, rx, from] of [[red ? 0x8a0c24 : 0x48c8ff, 19, 0], [red ? 0xc02038 : 0xffd35a, 24, Math.PI]] as const) {
+    g.lineStyle(1.5, color, 0.85);
+    for (const off of [0, Math.PI]) g.beginPath().arc(0, 0, rx, from + off, from + off + 2.2).strokePath();
   }
+  const box = s.add.container(s.hero.x, s.hero.y + HERO_FOOT, [g]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.25);
+  const follow = () => {
+    box.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setVisible((s.skillBuffs[id]?.on ?? 0) > 0);
+    g.rotation = s.time_ * (red ? -2 : 2);
+  };
+  s.events.on('update', follow);
+  s.events.once('shutdown', () => { s.events.off('update', follow); buffRings.delete(s); });
 }
 /** 방사형 강넉백: 저항이 높은 정예·호법도 최소한의 순밀림(초당 110px)이 남도록 속도를 보정 */
 function blastAway(f: Sprite, a: number) {
@@ -475,26 +534,21 @@ function cast(s: Battle, o: Owned): boolean {
     } else if (k.id === 'plum_sword') {
       plumThrusts(s, dir, range * s.stats.area, Phaser.Math.DegToRad(k.arc! / 2), dmg, k.id);
     } else if (k.id === 'sky_sword') {
-      s.swing(dir); sfx('swing');
+      s.swing(dir); sfx('swing'); sfx('blood_slash');
       const len = range * s.stats.area, w = 26 * grow * s.stats.area, c = Math.cos(dir), v = Math.sin(dir);
-      skyWave(s, dir, len, w);
+      skySlash(s, dir, len, w);
       for (const f of foes(s)) {
         const dx = f.x - h.x, dy = bodyY(f) - h.y, along = dx * c + dy * v;
         if (along < 0 || along > len + 12 || Math.abs(dy * c - dx * v) > w + 10) continue;
-        // 섬광은 검기파가 닿는 순간에 맞춤
-        const fx0 = f.x, fy0 = bodyY(f);
-        s.later(0.16 * Math.min(1, along / len), () => {
-          glow(s, 'hit-spark', fx0, fy0, 0x8fd8ff, { scale: 0.55, rot: dir, speed: 1.8 });
-          spindle(s, fx0, fy0, dir + Math.PI / 2.6, 34, [[6, 0x38a8ff, 0.9], [2, 0xffffff, 1]], 90);
-        });
+        spindle(s, f.x, bodyY(f), dir + Math.PI / 2.6, 34, [[6, 0x38a8ff, 0.9], [2, 0xffffff, 1]], 90);
         knock(f, c, v, 0.1, 120); hit(s, f, dmg, k.id);
       }
     } else if (k.id === 'five_tiger_blade') {
       s.swing(dir); sfx('palm');
-      const R = range * s.stats.area, half = Phaser.Math.DegToRad(k.arc! / 2);
+      const R = range * 1.14 * s.stats.area, half = Phaser.Math.DegToRad(k.arc! / 2);
       const c = Math.cos(dir);
       pfx(s, 'blade_cleave', h.x + c * R * 0.35, h.y + HERO_FOOT + Math.sin(dir) * R * 0.35 * GROUND_SQUASH, { w: R * 1.9, ms: 340, flip: c < 0, depth: 6.5 });
-      for (const f of area(s, h.x, h.y, range)) {
+      for (const f of area(s, h.x, h.y, range * 1.14)) {
         const a = Math.atan2(bodyY(f) - h.y, f.x - h.x);
         if (Math.abs(wrap(a - dir)) > half) continue;
         knock(f, Math.cos(a), Math.sin(a), 0.24, 290); hit(s, f, dmg, k.id);
@@ -504,7 +558,7 @@ function cast(s: Battle, o: Owned): boolean {
       const t = manual ? undefined : target!.active ? target! : nearest(s, range);
       const x = t ? t.x : h.x + Math.cos(dir) * range * 0.65, y = t ? footY(t) : h.y + HERO_FOOT + Math.sin(dir) * range * 0.65;
       const r = radius * s.stats.area;
-      pfx(s, 'rune_jade', x, y, { w: r * 2.2, ms: 650, depth: DEPTH_GROUND_FX });
+      groundMark(s, 'vfx_bagua_seal', x, y, r * 1.6, 0.65, 650);
       s.later(0.28, () => {
         sfx('thunder');
         ripple(s, x, y, r, 0xffe066);
@@ -741,7 +795,7 @@ function persistent(s: Battle, m: Merge, o: Owned, dt: number) {
   const h = s.hero;
   // 상시 피해의 간격에도 쿨감·공속·숙련도를 적용
   const haste = cooldownOf(s, m.id) / m.cooldown!, st = mergeStats(m, o, s.mastery[m.id].hits);
-  if (m.id === 'cheonsal_aura' || m.id === 'eight_gates') buffTrail(s, m.id, dt);
+  if (m.id === 'cheonsal_aura' || m.id === 'eight_gates') buffTrail(s, m.id);
   else if (m.id === 'samjae_array') {
     // 레벨이 올라 자루 수가 늘면 다시 배치
     if (s.blades.length !== st.count) { s.blades.forEach(b => b.destroy()); s.blades = Array.from({ length: st.count }, () => s.add.sprite(h.x, h.y, 'sword_flying').setDepth(6).setDisplaySize(56 * s.stats.area, 28 * s.stats.area)); }

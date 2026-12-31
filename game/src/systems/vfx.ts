@@ -267,29 +267,16 @@ export function debris(s: Battle, x: number, y: number, n: number, r: number, co
   }
 }
 
-/** 발밑 타원 안에서 피어오르는 기운 입자 */
-export function motes(s: Battle, x: number, fy: number, r: number, colors: number[], n: number, rise = 34) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, d = r * Math.random();
-    px(s, x + Math.cos(a) * d, fy + Math.sin(a) * d * GROUND_SQUASH, colors[i % colors.length], Phaser.Math.Between(-5, 5), -rise * Phaser.Math.FloatBetween(0.5, 1.2), 430, 2 + i % 3)?.setBlendMode('ADD');
-  }
-}
-
 /* ───────── pixelfx 구운 스트립 (NORMAL 블렌딩) ───────── */
 /** [프레임 폭, 원점 x, 원점 y] */
 const PFX = {
   blade_cleave: [140, 0.3, 0.798],
   ground_slam: [192, 0.5, 0.719],
-  rune_jade: [114, 0.5, 0.765],
   tornado_jade: [144, 0.51, 0.919],
   thunder_bolt: [128, 0.5, 0.87],
   plum_slash: [118, 0.35, 0.5],
-  plum_storm: [97, 0.495, 0.903],
+  plum_thrust: [196, 27 / 196, 44 / 76],
   plum_bloom: [104, 0.49, 0.918],
-  sky_beam: [192, 0.03, 0.562],
-  emperor_smite: [160, 0.5, 0.839],
-  crimson_burst: [192, 0.5, 0.823],
-  jade_wave: [152, 0.5, 0.745],
   mob_slash: [96, 0.5, 0.5],
 } satisfies Record<string, [number, number, number]>;
 export interface PfxOpt { w: number; ms?: number; h?: number; rot?: number; flip?: boolean; depth?: number; alpha?: number }
@@ -307,4 +294,37 @@ export function pfx(s: Battle, name: keyof typeof PFX, x: number, y: number, o: 
   if (anim && !loop) e.anims.timeScale = anim.duration / ms;
   s.tweens.add({ targets: e, alpha: 0, delay: ms * 0.75, duration: ms * 0.25, onComplete: () => e.destroy() });
   return e;
+}
+
+/* ───────── v1.5.3 일섬·바닥 진·충격 고리 ───────── */
+export interface CutOpt { peak?: number; hold?: number; ms?: number; depth?: number }
+/** 천하삼십육검식 일섬. (x, y)는 검선 중앙, layers = [두께, 색, 알파] (바깥 → 코어). peak: 가장 굵은 위치(0 시작 ~ 1 끝) */
+export function cleaveLine(s: Battle, x: number, y: number, rot: number, len: number, layers: number[][], o: CutOpt = {}) {
+  const g = take(s, 'ult', () => s.add.graphics().setDepth(o.depth ?? 7.3));
+  if (!g) return;
+  const at = -len / 2 + len * (o.peak ?? 0.5);
+  g.setPosition(x, y).setRotation(rot);
+  for (const [t, color, alpha] of layers) g.fillStyle(color, alpha).fillPoints([[-len / 2, 0], [at, -t / 2], [len / 2, 0], [at, t / 2]].map(([a, b]) => new Phaser.Math.Vector2(a, b)), true);
+  g.setScale(0.25, 1);
+  s.tweens.add({ targets: g, scaleX: 1, duration: 55, ease: 'Cubic.easeOut' });
+  s.tweens.add({ targets: g, alpha: 0, scaleY: 0.2, delay: 55 + (o.hold ?? 50), duration: o.ms ?? 150, onComplete: () => g.destroy() });
+}
+
+/** 바닥에 깔리는 진 문양: 천천히 돌다가 ms 뒤 흐려지며 제거 */
+export function groundMark(s: Battle, tex: string, x: number, y: number, diam: number, alpha: number, ms: number, turn = 0.8) {
+  if (!s.textures.exists(tex)) return;
+  const { c } = groundSeal(s, tex, x, y, diam, alpha, turn, ms + 250);
+  c.setAlpha(0);
+  s.tweens.add({ targets: c, alpha: 1, duration: 120 });
+  s.later(ms / 1000, () => s.tweens.add({ targets: c, alpha: 0, duration: 250, onComplete: () => c.destroy() }));
+  return c;
+}
+
+/** 발밑에서 한 번 퍼지고 사라지는 얇은 내공 고리 */
+export function shockRing(s: Battle, x: number, fy: number, r: number, outer: number, inner: number, ms = 260) {
+  for (const [w, color, k] of [[3, outer, 1], [1.2, inner, 0.88]]) {
+    const o = s.add.ellipse(x, fy, r * 2 * k, r * 2 * k * GROUND_SQUASH).setStrokeStyle(w, color, 0.95).setDepth(DEPTH_GROUND_FX + 0.3).setScale(0.15);
+    s.tweens.add({ targets: o, scaleX: 1, scaleY: 1, duration: ms, ease: 'Cubic.easeOut', onComplete: () => o.destroy() });
+    s.tweens.add({ targets: o, alpha: 0, delay: ms * 0.55, duration: ms * 0.45 });
+  }
 }

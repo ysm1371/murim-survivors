@@ -215,12 +215,12 @@
   "id": "sky_sword",
   "sect": "남궁세가",
   "category": "참격",
-  "brief": "전방 창천 검기 파동 · 직선 관통",
+  "brief": "전방 장거리 일섬 · 직선 관통",
   "name": "창천무애검법",
   "act": true,
-  "damage": 17,
-  "cooldown": 1.7,
-  "range": 145,
+  "damage": 24,
+  "cooldown": 2.4,
+  "range": 230,
   "arc": 48
  },
  {

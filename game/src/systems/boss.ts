@@ -19,7 +19,7 @@ import { DEPTH_GROUND_FX, flat, footY, GROUND_SQUASH, HERO_FOOT, depthAt } from 
 import { addChill, startDesperation } from './stages/icePlains';
 import { iceSpikes } from './iceFx';
 import type { Mark } from './telegraph';
-import { blade, burst, ghost, petals as petalFx, px, scatter, take, pfx } from './vfx';
+import { blade, burst, ghost, petals as petalFx, px, scatter, take, pfx, cleaveLine, groundMark } from './vfx';
 import { difficulty } from './levels';
 import type { Sprite } from '../scenes/Battle';
 
@@ -577,15 +577,15 @@ function icePattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later: (f
 const AZURE = 0x6cd8ff, GOLDEN = 0xffd35a;
 const SWORD = [AZURE, GOLDEN, 0xffffff];
 
-/** 창천 검기. (x, y)는 발밑 좌표, (x, y)에서 a 방향으로 length */
-function swordBeam(s: Battle, x: number, y: number, a: number, length: number, width: number) {
-  pfx(s, 'sky_beam', x, y, { w: length * 1.05, h: width * 1.8, ms: 480, rot: a, depth: 6.4 });
-  for (let d = 50; d <= length; d += 100) s.later(0.2 * d / length, () => scatter(s, x + Math.cos(a) * d, y + Math.sin(a) * d, SWORD, 4, width, 320));
+/** 창천·왕금 대형 일섬. (x, y)에서 a 방향으로 length */
+function swordCut(s: Battle, x: number, y: number, a: number, length: number, width: number) {
+  cleaveLine(s, x + Math.cos(a) * length / 2, y + Math.sin(a) * length / 2, a, length, [[width * 0.6, 0x0a4a9c, 0.6], [width * 0.3, 0x5ad0ff, 0.95], [4, 0xffe08a, 1]], { hold: 110, ms: 220, depth: 6.4 });
+  for (let d = 50; d <= length; d += 100) s.later(0.1 * d / length, () => scatter(s, x + Math.cos(a) * d, y + Math.sin(a) * d, SWORD, 4, width, 320));
 }
 
-/** 왕금·창천 강림 기둥. (x, y)는 발밑 */
-function goldPillar(s: Battle, x: number, y: number, scale: number) {
-  pfx(s, 'emperor_smite', x, y, { w: 130 * scale, ms: 520, depth: depthAt(y) + 0.01 });
+/** 작은 창천·왕금 교차 검광. (x, y)는 발밑 */
+function swordGlint(s: Battle, x: number, y: number, scale: number) {
+  for (const a of [0.8, -0.8]) cleaveLine(s, x, y - 14, a, 76 * scale, [[8 * scale, 0x2a8ce0, 0.9], [2, 0xffe08a, 1]], { hold: 80, depth: depthAt(y) + 0.01 });
 }
 /** 지면 충격파. 지름 w */
 function slam(s: Battle, x: number, y: number, w: number, ms = 600) {
@@ -604,15 +604,25 @@ function namgungPattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later
     for (const a of angles) mark(s, { x, y, r: C.length, kind: 'line', ang: a, width: C.width });
     later(() => {
       end(); sfx('blood_slash');
+      // 검기파가 실제로 닿는 순간에 판정 (한 번의 발사는 한 번만 피격)
+      let struck = false;
       for (const a of angles) {
-        swordBeam(s, x, y + HERO_FOOT, a, C.length, C.width);
+        const o = s.add.image(x, y, 'vfx_boss_ng_wave').setRotation(a).setDepth(7).setDisplaySize(C.width * 1.6, C.width * 1.6);
+        const run = { d: 0 };
+        s.tweens.add({ targets: run, d: C.length, duration: C.length / 1.6,
+          onUpdate: () => {
+            const wx = x + Math.cos(a) * run.d, wy = y + Math.sin(a) * run.d;
+            o.setPosition(wx, wy);
+            if (!struck && s.air <= 0 && inLine(s.hero.x, s.hero.y, wx - Math.cos(a) * 36, wy - Math.sin(a) * 36, a, 52, C.width)) { struck = true; strike(s, true, C.damage); }
+          },
+          onComplete: () => s.tweens.add({ targets: o, alpha: 0, duration: 90, onComplete: () => o.destroy() }) });
       }
-      strike(s, angles.some(a => inLine(s.hero.x, s.hero.y, x, y, a, C.length, C.width)), C.damage);
     });
   } else if (pattern === 'ng_domain') {
     const C = B.ngDomain!, x = b.x, y = b.y, seq = d.seq;
     const angles = [0, 1, 2, 3].map(i => i * Math.PI / 2);
     mark(s, { x, y, r: C.radius, flat: true });
+    groundMark(s, 'vfx_boss_ng_domain', x, y, C.radius * 2, 0.65, bossOf(s.stage).telegraph * 1000 + 600);
     later(() => {
       const fy = y + HERO_FOOT;
       slam(s, x, fy, C.radius * 2);
@@ -623,10 +633,8 @@ function namgungPattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later
       s.later(0.35, () => {
         if (!b.active || d.seq !== seq) return;
         end(); sfx('blood_slash'); s.cameras.main.shake(220, 0.007);
-        goldPillar(s, x, fy, 1.2);
         for (const a of angles) {
-          swordBeam(s, x, fy, a, C.crossLen, C.crossWidth);
-          for (const k of [0.45, 0.85]) goldPillar(s, x + Math.cos(a) * C.crossLen * k, fy + Math.sin(a) * C.crossLen * k, 0.8);
+          swordCut(s, x, fy, a, C.crossLen, C.crossWidth);
           slam(s, x + Math.cos(a) * C.crossLen * 0.55, fy + Math.sin(a) * C.crossLen * 0.55, C.crossWidth * 2, 800);
         }
         strike(s, angles.some(a => inLine(s.hero.x, s.hero.y, x, y, a, C.crossLen, C.crossWidth)), C.damage);
@@ -656,7 +664,7 @@ function namgungPattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later
       // 예고 중에 수가 바뀌어도 상한을 넘기지 않게 스폰 직전에 다시 셈
       for (const [x, y] of spots.slice(0, room())) {
         const foot = footY(summonMob(s, b, 'namgung_guardian', x, y));
-        goldPillar(s, x, foot, 0.85);
+        swordGlint(s, x, foot, 1);
         scatter(s, x, foot - 6, SWORD, 10, 32, 400);
       }
     });
@@ -675,7 +683,7 @@ function namgungPattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later
             d.damage = B.damage * d.atk;
             const fy = y1 + HERO_FOOT;
             slam(s, x1, fy, 144, 500);
-            pfx(s, 'sky_beam', x, y, { w: Math.hypot(x1 - x, y1 - y) * 1.05, h: 56, ms: 240, rot: a, depth: 6.2, alpha: 0.8 });
+            swordCut(s, x, y, a, Math.hypot(x1 - x, y1 - y), 48);
             scatter(s, x1, fy, SWORD, 10, 60, 340); s.cameras.main.shake(120, 0.005);
             strike(s, Math.hypot(s.hero.x - x1, (s.hero.y - y1) / GROUND_SQUASH) <= 72, C.damage);
             if (left > 1) charge(left - 1); else end();
@@ -698,6 +706,7 @@ function namgungDesperation(s: Battle, b: Sprite, B: BossCfg) {
   toast('「제왕검형·천하호령」', true);
   const R = DECREE.radius * (d.tier === 0 ? 1.25 : 1);
   mark(s, { x, y, r: R, flat: true, t: DECREE.wait, max: DECREE.wait });
+  groundMark(s, 'vfx_boss_ng_domain', x, y, R * 2, 0.7, (DECREE.wait + DECREE.gap * 2) * 1000);
   sfx('boss'); s.cameras.main.shake(DECREE.wait * 1000, 0.005);
   const alive = () => b.active && d.seq === seq;
   // 바닥 예고보다 아래에 깔아 지면만 어둡게 함
@@ -710,8 +719,7 @@ function namgungDesperation(s: Battle, b: Sprite, B: BossCfg) {
     s.later(DECREE.gap, () => {
       if (!alive()) return;
       safePlay(b, 'boss_namgung_atk'); sfx('blood_slash'); s.cameras.main.shake(240, 0.01);
-      swordBeam(s, sx, sy + HERO_FOOT, a, half * 2, DECREE.width);
-      for (const k of [-0.6, -0.25, 0.25, 0.6]) goldPillar(s, x + Math.cos(a) * half * k, fy + Math.sin(a) * half * k, 0.9);
+      swordCut(s, sx, sy + HERO_FOOT, a, half * 2, DECREE.width * 1.4);
       strike(s, inLine(s.hero.x, s.hero.y, sx, sy, a, half * 2, DECREE.width), B.damage * DECREE.mult);
       if (!last) return;
       d.hold = null; d.casting = false; d.poseT = 0.4; d.next = B.interval;
@@ -721,7 +729,6 @@ function namgungDesperation(s: Battle, b: Sprite, B: BossCfg) {
   s.later(DECREE.wait, () => {
     if (!alive()) return;
     slam(s, x, fy, R * 2, 900);
-    goldPillar(s, x, fy, 1.6);
     scatter(s, x, fy, SWORD, 40, R, 560); sfx('fire_blast'); s.cameras.main.shake(400, 0.011);
     strike(s, Math.hypot(s.hero.x - x, (s.hero.y - y) / GROUND_SQUASH) <= R, B.damage * DECREE.mult);
     cut(40, false);
@@ -731,28 +738,27 @@ function namgungDesperation(s: Battle, b: Sprite, B: BossCfg) {
 
 const PLUM = [0xff78b4, 0xd8285a, 0xffd6e8];
 
-/** 매화 개화 + 꽃잎 회오리 + 교차 참격. (x, y)는 발밑 좌표 */
+const PLUM_CUT = (w: number) => [[w, 0x8a0c38, 0.8], [w * 0.5, 0xff5c98, 0.95], [2.5, 0xfff0f6, 1]];
+
+/** 매화 사선 교차 일섬 + 개화 + 꽃잎 폭풍. (x, y)는 발밑 좌표 */
 function plumBurst(s: Battle, x: number, y: number, r: number) {
-  pfx(s, 'plum_storm', x, y, { w: r * 1.6, ms: 700, depth: depthAt(y) - 0.001, alpha: 0.85 });
-  pfx(s, 'plum_bloom', x, y, { w: r * 1.3, ms: 700, depth: DEPTH_GROUND_FX + 0.2 });
-  for (const rot of [0, 1.4]) pfx(s, 'plum_slash', x, y - 12, { w: r * 1.5, ms: 300, rot, depth: 6.5 });
-  petalFx(s, x, y, 20, r * 1.6, PLUM, 700);
+  groundMark(s, 'vfx_boss_plum_seal', x, y - HERO_FOOT, r * 2, 0.7, 250);
+  pfx(s, 'plum_bloom', x, y, { w: r * 0.9, ms: 600, depth: DEPTH_GROUND_FX + 0.2 });
+  for (const rot of [0.7, -0.7]) cleaveLine(s, x, y - 12, rot, r * 2.2, PLUM_CUT(14), { hold: 80, depth: 6.5 });
+  petalFx(s, x, y, 36, r * 1.5, PLUM, 700);
   sfx('fire_blast'); s.cameras.main.shake(180, 0.007);
 }
 
 /** 매화 쾌섬 궤적. (x, y)에서 a 방향으로 length */
 function plumSlash(s: Battle, x: number, y: number, a: number, length: number, width: number) {
   const c = Math.cos(a), n = Math.sin(a);
-  for (let d = 40; d <= length; d += 80) {
-    pfx(s, 'plum_slash', x + c * d, y + n * d, { w: Math.max(100, width * 1.6), ms: 280, rot: a + 0.66, depth: 6.5 });
-    petalFx(s, x + c * d, y + n * d, 3, width, PLUM, 420);
-  }
+  cleaveLine(s, x + c * length / 2, y + n * length / 2, a, length, PLUM_CUT(width * 0.6), { peak: 0.6, hold: 90, depth: 6.5 });
+  for (let d = 40; d <= length; d += 80) petalFx(s, x + c * d, y + n * d, 4, width, PLUM, 420);
 }
 
-/** 중앙 매화 회오리 */
+/** 중앙 꽃잎 폭풍 */
 function plumWhirl(s: Battle, x: number, y: number) {
-  pfx(s, 'plum_storm', x, y + HERO_FOOT, { w: 150, ms: 600, depth: depthAt(y) - 0.001, alpha: 0.85 });
-  petalFx(s, x, y, 16, 100, PLUM, 520);
+  for (let i = 0; i < 4; i++) s.later(i * 0.05, () => petalFx(s, x, y, 9, 60 + i * 20, PLUM, 520));
 }
 
 /** 이번에 쏜 매화 탄: 크기·회전·꼬리, 첫 보스는 방어 관통 */
@@ -780,6 +786,7 @@ function hwasanPattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later:
       const x = s.hero.x, y = s.hero.y;
       if (i) act();
       mark(s, { x, y, r: C.radius, flat: true });
+      groundMark(s, 'vfx_boss_plum_seal', x, y, C.radius * 2, 0.6, bossOf(s.stage).telegraph * 1000);
       later(() => {
         plumBurst(s, x, y + HERO_FOOT, C.radius);
         strike(s, inOval(x, y, C.radius), C.damage);
@@ -819,6 +826,7 @@ function hwasanPattern(s: Battle, b: Sprite, B: BossCfg, pattern: string, later:
   } else {
     const C = B.hsStorm!, F = B.hsFan!, x = b.x, y = b.y;
     mark(s, { x, y, r: C.radius, flat: true });
+    groundMark(s, 'vfx_boss_plum_seal', x, y, C.radius * 2, 0.7, bossOf(s.stage).telegraph * 1000);
     later(() => {
       act();
       plumBurst(s, x, y + HERO_FOOT, C.radius);
@@ -875,6 +883,7 @@ function hwasanWall(s: Battle, b: Sprite) {
     }
   });
 
+  groundMark(s, 'vfx_boss_plum_seal', b.x, footY(b), 340, 0.75, 2400, 1.6);
   s.later(1, () => {
     line.remove();
     const name = add('left:0;right:0;top:38%;z-index:2;color:#ffe6f0;font-size:44px;font-weight:bold;white-space:nowrap;text-shadow:0 0 6px #ff1f4f,0 0 20px #ff1f4f,0 0 40px #a8003c,3px 3px 0 #3a0014', '『 ???? 』');
@@ -886,13 +895,12 @@ function hwasanWall(s: Battle, b: Sprite) {
         .animate([{ transform: `translate(110vw, ${y - 20}vh) rotate(0deg)` }, { transform: `translate(-15vw, ${y + 25}vh) rotate(720deg)` }],
           { duration: 500 + Math.random() * 500, delay: Math.random() * 600, iterations: 2, fill: 'backwards' });
     }
-    pfx(s, 'plum_storm', b.x, footY(b), { w: 260, ms: 1100, depth: 6.6 });
-    pfx(s, 'plum_bloom', b.x, footY(b), { w: 220, ms: 1100, depth: DEPTH_GROUND_FX + 0.3 });
+    plumWhirl(s, b.x, footY(b));
     s.cameras.main.shake(1200, 0.018);
   });
   // 다중 교차 일섬 12연속
   for (let i = 0; i < 12; i++) s.later(1 + i * 0.085, () => {
-    pfx(s, 'plum_slash', s.hero.x + ((i * 53) % 220) - 110, s.hero.y + ((i * 37) % 260) - 130, { w: 200, ms: 320, rot: (i % 2 ? -0.4 : 1.6), depth: 7 });
+    cleaveLine(s, s.hero.x + ((i * 53) % 220) - 110, s.hero.y + ((i * 37) % 260) - 130, i % 2 ? -0.6 : 0.75, 260, PLUM_CUT(16), { hold: 90, depth: 7 });
     sfx('crit');
   });
   s.later(2.2, () => {
