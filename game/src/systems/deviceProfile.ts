@@ -14,7 +14,7 @@ export const isTablet = () => deviceProfile().mode === 'tablet';
 /** 태블릿에서 설계 1px이 maxUnit(CSS px)보다 커지지 않게 하는 축소 배율. 휴대폰은 1 */
 export const tabletShrink = (maxUnit: number) => isTablet() ? Math.min(1, maxUnit / view.unit) : 1;
 /** HUD·조작계 배율: 사용자 UI 크기 × 태블릿 물리 크기 상한 */
-export const uiK = () => settings.uiScale * tabletShrink(1.5);
+export const uiK = () => settings.uiScale * tabletShrink(2.15);
 /** 전투 카메라 배율 보정: 태블릿 시야 면적 = 휴대폰(780×360)의 약 1.14배 */
 export const cameraFactor = () => isTablet() ? Math.min(1, Math.max(0.75, Math.sqrt(view.w * view.h / 320000))) : 1;
 

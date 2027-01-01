@@ -124,7 +124,7 @@ export default class Battle extends Phaser.Scene {
     this.controls.manual = this.controls.aiming = false; this.controls.move.set(0, 0); this.controls.aim.set(1, 0); this.face.set(1, 0);
     const stats = combatStats(), stage = STAGES.find(x => x.id === data.stage) ?? STAGES[0];
     Object.assign(this, { stats, mastery: masteryBonus(), stage: stage.id, skillBuffs: {}, scrolls: 0, scrollsUsed: 0, scrollMiss: 0, scrollAt: 0, runBanned: new Set<string>(), runBanCount: 0, pickups: [], boxTimer: DROPS.box.interval, silver: 0, stones: 0,
-      tally: { crit: 0, brk: 0, boss: 0, move: 0, well: 0, siphon: 0, raid: 0, eboss: 0 }, killsBy: {}, bossBy: {}, passiveSec: {}, frostAdd: 0, frostAt: 0, hp: stats.hp, time_: 0, kills: 0, spawnAcc: 0, level: 1, xp: 0, pending: 0, rerolls: stats.rerolls, speed: 1,
+      tally: { crit: 0, brk: 0, boss: 0, move: 0, well: 0, siphon: 0, raid: 0, eboss: 0 }, killsBy: {}, bossBy: {}, passiveSec: {}, masteryAcc: 0, frostAdd: 0, frostAt: 0, hp: stats.hp, time_: 0, kills: 0, spawnAcc: 0, level: 1, xp: 0, pending: 0, rerolls: stats.rerolls, speed: 1,
       honwonUsed: false, wallDefeat: false, siphonN: 0, siphonAt: 0, baseArea: stats.area, invuln: 0, air: 0, jumpCd: 0, ghost: 0, outline: [], dashT: 0, dashCd: 0, fxCount: 0, textCount: 0, over: '', paused: false, boss: undefined, aura: undefined,
       relic: relicSet(), gauntletN: 0, hyunmuAt: 0, boltAt: 0, bloodAt: 0, dragonAt: 0, windAt: 0, windUntil: 0, windCrit: false,
       uniq: uniques(), banned: new Set(load().banned), jiangshi: 0, casts: 0, boltFx: 0, frostTick: 0, swords: [], frost: [], buff: 0, beaconTimer: STAGES.find(x => x.id === stage.id)!.beacon?.first ?? 0,
@@ -200,6 +200,29 @@ export default class Battle extends Phaser.Scene {
   }
 
   later(sec: number, fn: () => void) { if (sec <= 0) fn(); else this.queue.push({ t: sec, fn }); }
+  private due: Battle['queue'] = [];
+  /** 남은 항목을 제자리에서 압축한 뒤 만료분을 순서대로 실행. 실행 중 추가된 항목은 다음 스텝부터 */
+  private runQueue(dt: number) {
+    const q = this.queue, due = this.due;
+    let w = 0;
+    for (let i = 0; i < q.length; i++) {
+      const item = q[i];
+      if ((item.t -= dt) <= 0) due.push(item); else q[w++] = item;
+    }
+    q.length = w;
+    for (let i = 0; i < due.length; i++) due[i].fn();
+    due.length = 0;
+  }
+  masteryAcc = 0;
+  /** 패시브 숙련도: 장착(합성 내장 포함) 상태로 보낸 시간 */
+  private flushMastery() {
+    const sec = this.masteryAcc;
+    this.masteryAcc = 0;
+    if (!sec) return;
+    for (const id of new Set(this.owned.filter(o => !o.reserve).flatMap(o => [o.id, ...(MERGES.find(m => m.id === o.id)?.mats ?? [])]))) {
+      if (SKILLS.some(k => k.id === id && !k.act)) this.passiveSec[id] = (this.passiveSec[id] ?? 0) + sec;
+    }
+  }
   siphonN = 0; siphonAt = 0; baseArea = 0;
   siphon() { siphon(this); }
   sustain(amt: number) { this.hp = Math.min(this.stats.hp, this.hp + amt); }
@@ -325,6 +348,7 @@ export default class Battle extends Phaser.Scene {
     const stats = load().stats, key = `best_${this.stage}`, seconds = Math.floor(this.time_);
     const record = this.endless && seconds > (stats[key] ?? 0);
     if (record) stats[key] = seconds;
+    this.flushMastery();
     const reward = settle({ ...this.tally, level: this.level, merges: this.completedEvolutions.size, ults: this.owned.filter(o => MERGES.some(m => m.id === o.id && m.ultimate)).length, endless: this.endless, stage: this.stage, kills: this.kills, seconds: this.time_, silver: this.silver * (mode.sura ? 1.8 : 1), suraWin: mode.sura && this.bossKilled ? 1 : 0, sura: mode.sura, neigongMult: mode.sura ? 1.6 : 1, stones: this.stones, bonusNeigong: this.bonusNeigong,
       jiangshi: this.jiangshi, killsBy: this.killsBy, bossBy: this.bossBy, passiveSec: this.passiveSec }, this.bossKilled ? this.stage : undefined);
     // 격파 보상 장비. clearedStage를 넘기지 않으므로 cleared에는 남지 않음
@@ -352,10 +376,8 @@ export default class Battle extends Phaser.Scene {
     this.hp = Math.min(this.stats.hp, this.hp + this.passive('breathing') * dt);
     this.syncFrost();
     this.stats.area = this.baseArea * (1 + this.passive('lotus_array'));
-    // 패시브 숙련도: 장착(합성 내장 포함) 상태로 보낸 시간
-    for (const id of new Set(this.owned.filter(o => !o.reserve).flatMap(o => [o.id, ...(MERGES.find(m => m.id === o.id)?.mats ?? [])]))) {
-      if (SKILLS.some(k => k.id === id && !k.act)) this.passiveSec[id] = (this.passiveSec[id] ?? 0) + dt;
-    }
+    // 패시브 숙련도: 0.25초씩 모아서 집계
+    if ((this.masteryAcc += dt) >= 0.25) this.flushMastery();
 
     if (c.move.lengthSq() > 0.01) this.face.copy(c.move).normalize();
     // 수동 모드: 조준 드래그 중이 아니면 이동 방향을 따라감
@@ -424,7 +446,7 @@ export default class Battle extends Phaser.Scene {
     updateEnemies(this, dt);
     updateBoss(this, dt);
     updateBullets(this, dt);
-    for (const q of [...this.queue]) if ((q.t -= dt) <= 0) { this.queue.splice(this.queue.indexOf(q), 1); q.fn(); }
+    this.runQueue(dt);
     updateWeapons(this, dt);
     updateGear(this, dt);
 

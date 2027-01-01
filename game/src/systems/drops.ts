@@ -19,10 +19,16 @@ const rand = ([a, b]: number[]) => Phaser.Math.Between(a, b);
 
 export function drop(s: Battle, kind: Kind, x: number, y: number, v = 1) {
   if (kind === 'xp' || kind === 'silver') {
-    const same = s.pickups.filter(p => p.kind === kind);
+    // 한 번의 순회로 개수와 가장 가까운 것을 함께 구함
+    let n = 0, best = Infinity, near: Pickup | undefined;
+    for (const p of s.pickups) {
+      if (p.kind !== kind) continue;
+      n++;
+      const dx = p.o.x - x, dy = p.o.y - y, d = dx * dx + dy * dy;
+      if (d < best) { best = d; near = p; }
+    }
     // 바닥 상한: 새 값을 버리지 않고 가장 가까운 기존 것에 합산
-    if (same.length >= (kind === 'xp' ? P.maxXp : P.maxSilver)) {
-      const near = same.reduce((a, p) => Phaser.Math.Distance.Between(x, y, p.o.x, p.o.y) < Phaser.Math.Distance.Between(x, y, a.o.x, a.o.y) ? p : a);
+    if (near && n >= (kind === 'xp' ? P.maxXp : P.maxSilver)) {
       near.v += v;
       if (kind === 'xp') dense(near.o, near.v);
       return;
@@ -106,14 +112,16 @@ function glint(s: Battle, x: number, y: number) {
 
 export function updatePickups(s: Battle, dt: number) {
   const h = s.hero, hy = h.y + HERO_FOOT;
-  for (const p of [...s.pickups]) {
+  for (let i = s.pickups.length - 1; i >= 0; i--) {
+    const p = s.pickups[i];
     if (p.kind !== 'xp' && (p.glint -= dt) <= 0) { p.glint = Phaser.Math.FloatBetween(1.2, 2.2); glint(s, p.o.x + Phaser.Math.Between(-4, 4), p.o.y - Phaser.Math.Between(4, 10)); }
-    const dist = Phaser.Math.Distance.Between(h.x, hy, p.o.x, p.o.y);
-    if (!p.pull && dist <= s.stats.magnet) p.pull = 260;
+    const dx = h.x - p.o.x, dy = hy - p.o.y, d2 = dx * dx + dy * dy;
+    if (!p.pull && d2 <= s.stats.magnet * s.stats.magnet) p.pull = 260;
     if (!p.pull) continue;
+    const dist = Math.sqrt(d2);
     const step = Math.min(dist, p.pull * dt), a = Math.atan2(hy - p.o.y, h.x - p.o.x);
     p.o.x += Math.cos(a) * step; p.o.y += Math.sin(a) * step;
-    if (dist < 12) { s.pickups.splice(s.pickups.indexOf(p), 1); take(s, p); }
+    if (dist < 12) { s.pickups.splice(i, 1); take(s, p); }
   }
 }
 

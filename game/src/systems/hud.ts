@@ -33,7 +33,8 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     const back = ui.add.nineslice(x, y, 'ui_button', 0, 56, 56, 20, 20, 20, 20).setScale(0.5).setInteractive().on('pointerdown', () => { if (!isAnyModalOpen()) (ui as any).showSkills(); });
     if (i === reserveSlot) back.setTint(0xd4b8ff);
     return {
-      x, y,
+      x, y, back,
+      col: i === reserveSlot ? 4 : p ? i - D.growth.slots : i, row: p ? 1 : 0,
       icon: ui.add.image(x, y, 'samjae').setDepth(1).setVisible(false),
       label: ui.add.text(x + 14, y + 14, '', { fontFamily: FONT, resolution: view.res, fontSize: '9px', color: '#fff', backgroundColor: '#000c', padding: { x: 2, y: 0 } }).setOrigin(1).setDepth(3),
     };
@@ -42,7 +43,8 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     const c = ui.add.image(0, 0, 'ui_circle').setDisplaySize(r * 2 + 6, r * 2 + 6).setInteractive();
     const t = ui.add.text(0, 0, label, { fontFamily: FONT, resolution: view.res, fontSize: `${r > 24 ? 16 : 13}px`, color: '#fff' }).setOrigin(0.5);
     c.on('pointerdown', () => { if (!s.paused && !s.over && !isAnyModalOpen()) fn(); });
-    return { c, t, at: (x: number, y: number) => { c.setPosition(x, y).setAlpha(settings.btnAlpha); t.setPosition(x, y).setAlpha(Math.max(0.6, settings.btnAlpha)); } };
+    const size = (v: number) => { c.setDisplaySize(v * 2 + 6, v * 2 + 6); t.setFontSize(Math.round((r > 24 ? 16 : 13) * v / r)); };
+    return { c, t, size, at: (x: number, y: number) => { c.setPosition(x, y).setAlpha(settings.btnAlpha); t.setPosition(x, y).setAlpha(Math.max(0.6, settings.btnAlpha)); } };
   };
   const dash = button(28, '대시', () => s.dash()), jump = button(28, '점프', () => s.jump());
   const speed = button(20, '1x', () => { s.cycleSpeed(); speed.t.setText(`${s.speed}x`); });
@@ -55,15 +57,35 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
   const area = () => { const a = safeArea(ui.scale), k = uiK(); return { w: a.w / k, h: a.h / k }; };
   // 태블릿은 모서리에서 여백을 더 둠
   const pad = () => isTablet() ? 14 : 0;
+  // 휴대폰 값은 기존 그대로, 태블릿만 확대
+  const dims = () => isTablet()
+    ? { x0: 26, y0: 54, gapX: 39, gapY: 41, k: 4 / 3, icon: 32, font: 12, pie: 16, r: 38, jx: 155, jy: 52 }
+    : { x0: 22, y0: 46, gapX: 31, gapY: 31, k: 1, icon: 24, font: 9, pie: 12, r: 28, jx: 122, jy: 42 };
+  const actionAt = () => {
+    const { w, h } = area(), d = dims();
+    return { dx: w - d.r - 27 - pad(), dy: h - d.r - 47 - pad(), jx: w - d.jx - pad(), jy: h - d.jy - pad(), r: d.r };
+  };
+  let badgeY = 52;
   const layout = () => {
-    const { w, h } = area(), wide = w > h;
-    dash.at(w - 55 - pad(), h - 75 - pad()); jump.at(w - 122 - pad(), h - 42 - pad());
+    const { w, h } = area(), wide = w > h, d = dims(), at = actionAt(), tab = isTablet();
+    for (const u of slots) {
+      u.x = d.x0 + u.col * d.gapX; u.y = d.y0 + u.row * d.gapY;
+      u.back.setPosition(u.x, u.y).setScale(0.5 * d.k);
+      u.icon.setPosition(u.x, u.y);
+      u.label.setPosition(u.x + 14 * d.k, u.y + 14 * d.k).setFontSize(d.font);
+    }
+    buff.setY(tab ? 118 : 96);
+    dash.size(d.r); jump.size(d.r);
+    dash.at(at.dx, at.dy); jump.at(at.jx, at.jy);
     const top = wide ? (s.training ? 180 : 110) : 140;
     speed.at(w - 28 - pad(), top); aim.at(w - 28 - pad(), top + 46);
     const a = safeArea(ui.scale), k = uiK();
     band.setPosition(-a.l / k, -a.t / k).setSize(view.w / k, a.t / k + 28);
-    bossName.setPosition(w / 2, wide ? 46 : 124);
-    badge.setPosition(w / 2, wide ? 52 : 90);
+    // 태블릿에서 보스 표시가 확대된 슬롯과 겹칠 폭이면 슬롯 아래로 내림
+    const low = tab && w / 2 - 108 < 204;
+    bossName.setPosition(w / 2, low ? 150 : wide ? 46 : 124);
+    badgeY = low ? 134 : wide ? 52 : 90;
+    badge.setPosition(w / 2, badgeY);
     bossFrame.setPosition(w / 2, bossName.y + 13);
   };
   const pill = ui.add.image(0, 19, 'item_honwondan').setDisplaySize(22, 22).setDepth(1);
@@ -148,19 +170,21 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
       u.label.setVisible(!!o);
       if (!o) return;
       const m = MERGES.find(m => m.id === o.id), k = m ?? SKILLS.find(k => k.id === o.id)!;
-      u.icon.setTexture(o.id, 0).setDisplaySize(24, 24).setAlpha(res ? 0.82 : 1);
+      const d = dims(), q = d.k;
+      u.icon.setTexture(o.id, 0).setDisplaySize(d.icon, d.icon).setAlpha(res ? 0.82 : 1);
       if (res) {
         u.label.setText(`예${o.level}`).setColor('#d4b8ff');
-        g.lineStyle(2, 0xb06cff).strokeRect(u.x - 13, u.y - 13, 26, 26);
+        g.lineStyle(2, 0xb06cff).strokeRect(u.x - 13 * q, u.y - 13 * q, 26 * q, 26 * q);
         return;
       }
       u.label.setText(m ? `★${o.level}` : `${o.level}`).setColor(m ? '#ffd35a' : '#fff');
-      if (m) g.lineStyle(2, 0xffd35a).strokeRect(u.x - 13, u.y - 13, 26, 26);
-      if ((s.skillBuffs[o.id]?.on ?? 0) > 0) g.lineStyle(3, o.id === 'cheonsal_aura' ? 0xff4060 : 0x40f0ff).strokeRect(u.x - 14, u.y - 14, 28, 28);
-      if (k.cooldown && o.id !== 'meteor_flash' && o.id !== 'samjae_array') pie(u.x, u.y, 12, o.cd / cooldownOf(s, o.id));
+      if (m) g.lineStyle(2, 0xffd35a).strokeRect(u.x - 13 * q, u.y - 13 * q, 26 * q, 26 * q);
+      if ((s.skillBuffs[o.id]?.on ?? 0) > 0) g.lineStyle(3, o.id === 'cheonsal_aura' ? 0xff4060 : 0x40f0ff).strokeRect(u.x - 14 * q, u.y - 14 * q, 28 * q, 28 * q);
+      if (k.cooldown && o.id !== 'meteor_flash' && o.id !== 'samjae_array') pie(u.x, u.y, d.pie, o.cd / cooldownOf(s, o.id));
     });
-    pie(w - 55 - pad(), h - 75 - pad(), 28, s.dashCd / s.dashMax);
-    pie(w - 122 - pad(), h - 42 - pad(), 28, s.jumpCd / (D.player.jumpCooldown * s.cdMult));
+    const at = actionAt();
+    pie(at.dx, at.dy, at.r, s.dashCd / s.dashMax);
+    pie(at.jx, at.jy, at.r, s.jumpCd / (D.player.jumpCooldown * s.cdMult));
     // 예고 1.2초 + 폭풍 초반까지 배너 유지
     despText.setVisible(!!s.ice && (s.ice.despWait > 0 || s.ice.desp > 2.2)).setPosition(w / 2, h * 0.42);
     const b = s.boss;
@@ -168,7 +192,7 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     seaText.setVisible(!!b?.active && s.time_ < (b.getData('bannerTill') ?? 0)).setPosition(w / 2, h * 0.42);
     // 가로 화면에서 보스가 있으면 이름·체력바(y 39~67) 아래로 내림
     badge.setVisible(s.endless);
-    if (w > h) badge.y = b?.active ? 80 : 52;
+    if (w > h) badge.y = b?.active && badgeY === 52 ? 80 : badgeY;
     wave.setVisible(s.time_ < s.waveWarn && !raid.visible).setPosition(w / 2, h * (w > h ? 0.2 : 0.23));
     bossName.setText(b?.getData('name') ?? bossOf(s.stage).name).setVisible(!!b?.active);
     bossFrame.setVisible(!!b?.active);

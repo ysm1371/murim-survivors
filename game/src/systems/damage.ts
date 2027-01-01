@@ -1,3 +1,4 @@
+import type Phaser from 'phaser';
 import { rollScroll } from './scroll';
 import { relicCrit } from './relics';
 import { sfx } from './audio';
@@ -27,6 +28,46 @@ export function fx(s: Battle, name: FxName, x: number, y: number, life = 0) {
   const playing = safePlay(e, `fx_${name}`);
   if (life || !playing) s.later(life || 0.2, () => e.destroy()); else e.once('animationcomplete', () => e.destroy());
   return e;
+}
+
+/** 데미지 숫자 풀: 씬마다 최대 32개를 재사용 */
+const TEXT_MAX = 32, QUIET_MAX = 12;
+type DmgText = Phaser.GameObjects.Text;
+const pools = new WeakMap<Battle, { free: DmgText[]; made: number }>();
+const CRIT = { fontSize: '18px', fontStyle: 'bold', color: '#ffb020', stroke: '#7a2408', strokeThickness: 3 };
+const PLAIN = { fontSize: '13px', fontStyle: 'normal', color: '#ffe28a', stroke: '#000', strokeThickness: 2 };
+
+function damageText(s: Battle, f: Sprite, dmg: number, crit: boolean, quiet: boolean) {
+  const dot = quiet && !crit;
+  // 지속 피해: 같은 틱·같은 적에는 하나만, 전체 표시 수도 더 낮게 제한
+  if (dot && (s.textCount >= QUIET_MAX || f.getData('dmgTick') === s.time_)) return;
+  let pool = pools.get(s);
+  if (!pool) {
+    pools.set(s, pool = { free: [], made: 0 });
+    const p = pool;
+    s.events.once('shutdown', () => { for (const t of p.free) t.destroy(); pools.delete(s); });
+  }
+  // 같은 스타일을 먼저 골라 글자 재렌더를 줄임
+  let at = pool.free.length - 1;
+  while (at >= 0 && pool.free[at].getData('crit') !== crit) at--;
+  let t: DmgText | undefined = at >= 0 ? pool.free.splice(at, 1)[0] : undefined;
+  if (!t && pool.made < TEXT_MAX) {
+    pool.made++;
+    t = s.add.text(0, 0, '', { fontFamily: FONT, resolution: view.res, ...(crit ? CRIT : PLAIN) }).setOrigin(0.5).setDepth(10).setData('crit', crit);
+  }
+  if (!t) {
+    t = pool.free.pop();
+    if (!t) return;
+    t.setStyle(crit ? CRIT : PLAIN).setData('crit', crit);
+  }
+  f.setData('dmgTick', s.time_);
+  s.textCount++;
+  const o = t, p = pool;
+  o.setText(crit ? `${dmg}!` : `${dmg}`).setPosition(f.x, bodyY(f) - 20).setAlpha(1).setScale(1).setVisible(true);
+  // 새로 만든 것처럼 표시 목록 맨 위로
+  s.children.bringToTop(o);
+  if (crit) s.tweens.add({ targets: o.setScale(1.4), scale: 1, duration: 120, ease: 'Quad.easeOut' });
+  s.tweens.add({ targets: o, y: o.y - 18, alpha: 0, duration: 450, onComplete: () => { s.textCount--; o.setVisible(false); p.free.push(o); } });
 }
 
 /** src: 피해를 준 무공 id (결과창 집계용) */
@@ -75,12 +116,7 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
     s.fxCount++;
     fx(s, crit ? 'crit-hit' : 'hit-spark', f.x, bodyY(f)).setScale(crit ? 0.42 : 0.7).once('destroy', () => s.fxCount--);
   }
-  if (s.textCount < 40) {
-    s.textCount++;
-    const t = s.add.text(f.x, bodyY(f) - 20, crit ? `${dmg}!` : `${dmg}`, { fontFamily: FONT, resolution: view.res, fontSize: crit ? '18px' : '13px', fontStyle: crit ? 'bold' : 'normal', color: crit ? '#ffb020' : '#ffe28a', stroke: crit ? '#7a2408' : '#000', strokeThickness: crit ? 3 : 2 }).setOrigin(0.5).setDepth(10);
-    if (crit) s.tweens.add({ targets: t.setScale(1.4), scale: 1, duration: 120, ease: 'Quad.easeOut' });
-    s.tweens.add({ targets: t, y: t.y - 18, alpha: 0, duration: 450, onComplete: () => { s.textCount--; t.destroy(); } });
-  }
+  damageText(s, f, dmg, crit, quiet);
   f.setData('hp', left);
   // 후속타(onCrit 등)보다 먼저 잠금
   if (wall && left <= floorHp && !f.getData('wallTriggered')) {
@@ -99,7 +135,8 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
       s.later(0.1, () => {
         burst(s, 'dark-explosion', x, y + 16, { scale: 0.5 * s.stats.area, tint: 0xc81428, from: 6, speed: 2.4, ms: 480 });
         scatter(s, x, y, [0xd81828, 0x7a0c1c], 10, 68 * s.stats.area, 380);
-        for (const e of [...s.foes.getChildren()] as Sprite[]) if (Math.hypot(e.x - x, bodyY(e) - y) <= 68 * s.stats.area + 12) hit(s, e, dmg2, 'blood_sea', true);
+        const r = 68 * s.stats.area + 12;
+        for (const e of [...s.foes.getChildren()] as Sprite[]) { const dx = e.x - x, dy = bodyY(e) - y; if (dx * dx + dy * dy <= r * r) hit(s, e, dmg2, 'blood_sea', true); }
       });
     }
   }

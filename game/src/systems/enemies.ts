@@ -73,6 +73,8 @@ function swordQi(s: Battle, b: Battle['bullets'][number], type: string) {
 
 /** 직전 프레임의 주인공 위치 (빙술사의 예측 시전용) */
 const heroAt = new WeakMap<Battle, { x: number; y: number }>();
+/** 매 프레임 순회용 재사용 배열 (순회 중 적이 파괴돼도 안전) */
+const walk: Sprite[] = [];
 
 /** 빙술사: 주인공 진행 방향 약간 앞 바닥에 예고 후 빙주. 바닥에서 솟으므로 절벽 너머로도 닿음 */
 function spikeCast(s: Battle, c: SpikeCast, atk: number, vx: number, vy: number) {
@@ -102,23 +104,26 @@ export function updateEnemies(s: Battle, dt: number) {
   const was = heroAt.get(s) ?? h, hvx = dt ? (h.x - was.x) / dt : 0, hvy = dt ? (h.y - was.y) / dt : 0;
   heroAt.set(s, { x: h.x, y: h.y });
   let casts = s.marks.filter(m => m.mob).length;
-  for (const f of [...s.foes.getChildren()] as Sprite[]) {
+  const all = s.foes.getChildren() as Sprite[];
+  walk.length = all.length;
+  for (let i = 0; i < all.length; i++) walk[i] = all[i];
+  for (const f of walk) {
     if (!f.active || f.getData('prop')) continue;
     const d = f.data.values, a = Math.atan2(h.y - f.y, h.x - f.x);
     const k = kindOf(d.type), r = k?.ranged, c = k?.charge, sp = k?.spikeCast, cl = k?.cleave;
     let speed = d.speed;
     const far = s.stage !== 'bamboo' || mode.sura || s.endless ? 1.15 : 1;
     if (r) {
-      const seen = view.contains(f.x, f.y), dist = Phaser.Math.Distance.Between(f.x, f.y, h.x, h.y);
-      if (seen && dist < r.range * far) speed = 0;
+      const seen = view.contains(f.x, f.y), near = (f.x - h.x) ** 2 + (f.y - h.y) ** 2 < (r.range * far) ** 2;
+      if (seen && near) speed = 0;
       if (d.aim > 0) {
         speed = 0; d.aim -= dt;
         if (!seen) d.aim = 0;
         else if (d.aim <= 0) { const n = s.bullets.length; shoot(s, f.x, f.y, d.ang, r.speed * far, r.damage * E.mobDamage * (d.atk ?? 1)); if (s.bullets.length > n) swordQi(s, s.bullets[n], d.type); d.cool = r.cooldown; }
-      } else if ((d.cool -= dt) <= 0 && seen && dist < r.range * far) { d.aim = r.aim; d.ang = Math.atan2(h.y + HERO_FOOT - D.player.hurtbox.h / 2 - f.y, h.x - f.x); }
+      } else if ((d.cool -= dt) <= 0 && seen && near) { d.aim = r.aim; d.ang = Math.atan2(h.y + HERO_FOOT - D.player.hurtbox.h / 2 - f.y, h.x - f.x); }
     }
     if (sp) {
-      const seen = view.contains(f.x, f.y), near = Phaser.Math.Distance.Between(f.x, f.y, h.x, h.y) < sp.range * far;
+      const seen = view.contains(f.x, f.y), near = (f.x - h.x) ** 2 + (f.y - h.y) ** 2 < (sp.range * far) ** 2;
       if (seen && near) speed = 0;
       if (d.cast > 0) { speed = 0; d.cast -= dt; }
       else if ((d.cool -= dt) <= 0 && seen && near && casts < sp.max && !(d.freeze > 0)) {
@@ -144,7 +149,7 @@ export function updateEnemies(s: Battle, dt: number) {
     if (c && !(d.cleaveT > 0)) {
       if (d.rush > 0) { d.rush -= dt; speed = c.speed * (d.spd ?? 1); dir = d.ang; }
       else if (d.aim > 0) { speed = 0; if ((d.aim -= dt) <= 0) { d.rush = c.time; d.cool = c.cooldown; } }
-      else if ((d.cool -= dt) <= 0 && view.contains(f.x, f.y) && Phaser.Math.Distance.Between(f.x, f.y, h.x, h.y) < c.range) { d.aim = c.aim; d.ang = a; }
+      else if ((d.cool -= dt) <= 0 && view.contains(f.x, f.y) && (f.x - h.x) ** 2 + (f.y - h.y) ** 2 < c.range ** 2) { d.aim = c.aim; d.ang = a; }
     }
     if (d.boss && d.casting) speed = 0;
     if (d.chill > 0) { d.chill -= dt; speed *= d.boss ? 0.85 : 0.7; }
@@ -180,7 +185,8 @@ export function updateEnemies(s: Battle, dt: number) {
         px(s, f.x + Phaser.Math.FloatBetween(-0.3, 0.3) * f.displayWidth, y, Phaser.Utils.Array.GetRandom(MIASMA), Phaser.Math.Between(-6, 6), -Phaser.Math.Between(14, 26), 420, Phaser.Math.Between(3, 4))?.setDepth(depthAt(footY(f)) + 0.001);
       }
     }
-    f.setDepth(depthAt(footY(f)));
+    // 화면(+120px) 밖 일반 적은 깊이 정렬 생략. 가까워지면 바로 반영
+    if (d.boss || (f.x > view.x - 120 && f.x < view.right + 120 && f.y > view.y - 120 && f.y < view.bottom + 120)) f.setDepth(depthAt(footY(f)));
     f.setFlipX(f.x > h.x);
     // 공격 동작: 요도사는 조준 중 투척, 녹림도는 근접 시 베기
     const atk = `${d.type}_atk`;

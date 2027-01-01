@@ -147,9 +147,18 @@ function spark(s: Battle, x: number, y: number) {
 /* ───────── v1.3.1 도트 이펙트 공용 헬퍼 (객체 수 상한 + 자동 destroy) ───────── */
 interface Load { fx: number; ghost: number; px: number; ult: number }
 const loads = new WeakMap<Battle, Load>();
-const CAP: Load = { fx: 100, ghost: 170, px: 420, ult: 140 };
+const CAP: Load = { fx: 64, ghost: 90, px: 190, ult: 80 };
+/** 화면(+90px) 밖 좌표 */
+export function culled(s: Battle, x: number, y: number) {
+  const v = s.cameras.main.worldView, m = 90;
+  return v.width > 0 && (x < v.x - m || x > v.right + m || y < v.y - m || y > v.bottom + m);
+}
+let thin = false;
+/** 후반부(적 70+) 또는 프레임이 무거우면 장식 px를 하나 걸러 생략 */
+const skipDeco = (s: Battle) => (s.foes.getLength() >= 70 || s.game.loop.delta > 24) && (thin = !thin);
 /** 상한 안이면 만들고, 파괴될 때 자동으로 수를 되돌림 */
-export function take<T extends Phaser.GameObjects.GameObject>(s: Battle, kind: keyof Load, make: () => T): T | undefined {
+export function take<T extends Phaser.GameObjects.GameObject>(s: Battle, kind: keyof Load, make: () => T, x?: number, y?: number): T | undefined {
+  if (x !== undefined && y !== undefined && culled(s, x, y)) return;
   let n = loads.get(s);
   if (!n) {
     loads.set(s, n = { fx: 0, ghost: 0, px: 0, ult: 0 });
@@ -183,11 +192,13 @@ export function burst(s: Battle, name: Parameters<typeof fx>[1], x: number, y: n
 
 /** 2~3px 픽셀 파티클 */
 export function px(s: Battle, x: number, y: number, color: number, dx = 0, dy = 0, ms = 260, size = 2) {
+  if (culled(s, x, y) || (size <= 3 && skipDeco(s))) return;
   const p = take(s, 'px', () => s.add.rectangle(x, y, size, size, color).setDepth(6.3));
   if (p) s.tweens.add({ targets: p, x: x + dx, y: y + dy, alpha: 0, duration: ms, ease: 'Quad.easeOut', onComplete: () => p.destroy() });
   return p;
 }
 export function scatter(s: Battle, x: number, y: number, colors: number[], n: number, r: number, ms = 300) {
+  if (culled(s, x, y)) return;
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, d = r * Phaser.Math.FloatBetween(0.35, 1);
     px(s, x, y, colors[i % colors.length], Math.cos(a) * d, Math.sin(a) * d * GROUND_SQUASH, ms, 2 + i % 2);
@@ -196,7 +207,7 @@ export function scatter(s: Battle, x: number, y: number, colors: number[], n: nu
 
 /** 스프라이트의 현재 모습을 색 잔상으로 남김 */
 export function ghost(s: Battle, src: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, tint: number, alpha = 0.4, ms = 150) {
-  const g = take(s, 'ghost', () => s.add.image(src.x, src.y, src.texture.key, src.frame.name));
+  const g = take(s, 'ghost', () => s.add.image(src.x, src.y, src.texture.key, src.frame.name), src.x, src.y);
   if (!g) return;
   g.setScale(src.scaleX, src.scaleY).setRotation(src.rotation).setFlip(src.flipX, src.flipY).setDepth(src.depth - 0.1).setTint(tint).setAlpha(alpha);
   s.tweens.add({ targets: g, alpha: 0, duration: ms, onComplete: () => g.destroy() });
@@ -214,7 +225,7 @@ export function groundSeal(s: Battle, tex: string, x: number, y: number, diam: n
 
 /** vfx_slash 검호 한 겹. 고정 각도로 앞으로 살짝 밀고 짧게 사라짐 */
 export function blade(s: Battle, x: number, y: number, a: number, w: number, h: number, tint: number, ms = 130) {
-  const o = take(s, 'ghost', () => s.add.image(x, y, 'vfx_slash'));
+  const o = take(s, 'ghost', () => s.add.image(x, y, 'vfx_slash'), x, y);
   if (!o) return;
   o.setDisplaySize(w, h).setRotation(a).setFlipY(Math.cos(a) < 0).setTint(tint).setTintMode(Phaser.TintModes.FILL).setDepth(6);
   s.tweens.add({ targets: o, x: x + Math.cos(a) * 10, y: y + Math.sin(a) * 10, duration: ms * 0.5, ease: 'Cubic.easeOut' });
@@ -249,6 +260,7 @@ export function spindle(s: Battle, x: number, y: number, rot: number, len: numbe
 
 /** 회전하며 흩날리는 꽃잎 */
 export function petals(s: Battle, x: number, y: number, n: number, r: number, colors = [0xff80b0, 0xffc0d8, 0xff3878], ms = 440) {
+  if (culled(s, x, y)) return;
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, d = r * Phaser.Math.FloatBetween(0.35, 1);
     const p = take(s, 'px', () => s.add.ellipse(x, y, 7, 4, colors[i % colors.length]).setDepth(6.9).setAngle(Phaser.Math.Between(0, 359)));
@@ -258,6 +270,7 @@ export function petals(s: Battle, x: number, y: number, n: number, r: number, co
 
 /** 튀어 올랐다가 떨어지는 돌파편 */
 export function debris(s: Battle, x: number, y: number, n: number, r: number, colors = [0x6b4a2e, 0xb08050, 0xffd070]) {
+  if (culled(s, x, y)) return;
   for (let i = 0; i < n; i++) {
     const a = i * Math.PI * 2 / n + Math.random() * 0.5, d = r * Phaser.Math.FloatBetween(0.45, 1), ty = y + Math.sin(a) * d * GROUND_SQUASH;
     const p = take(s, 'px', () => s.add.rectangle(x, y, 3 + i % 4, 3 + i % 3, colors[i % colors.length]).setDepth(6.2));
