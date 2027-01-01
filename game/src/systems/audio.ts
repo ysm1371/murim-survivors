@@ -6,14 +6,17 @@ export type Sfx = 'swing' | 'hit' | 'crit' | 'palm' | 'thunder' | 'move' | 'pick
   | 'kunai' | 'poison_pop' | 'wind_kick' | 'wind_land' | 'parry_shot' | 'fire_blast' | 'thunder_big' | 'ice_cast' | 'ice_burst' | 'blizzard'
   | 'ice_shatter' | 'hw_charge' | 'hw_slam' | 'hw_bolt' | 'dragon_storm';
 const GAP: Record<Sfx, number> = { swing: 80, hit: 45, crit: 90, palm: 120, thunder: 140, move: 100, pickup: 50, break: 90, well: 400, level: 500, boss: 1500, hurt: 200, ui: 60, swish: 30, clash: 150, magnet: 400, fail: 200, war: 1500, revive: 1500,
-  ult_palm: 600, ult_wave: 100, ult_taiji: 900, dragon_storm: 500, taiji_sword: 28, ult_36: 45, ult_36_fin: 400, ice_dragon: 250, blood_slash: 180,
+  ult_palm: 600, ult_wave: 100, ult_taiji: 900, dragon_storm: 500, taiji_sword: 25, ult_36: 45, ult_36_fin: 400, ice_dragon: 250, blood_slash: 180,
   kunai: 75, poison_pop: 110, wind_kick: 170, wind_land: 200, parry_shot: 90, fire_blast: 200, thunder_big: 100, ice_cast: 250, ice_burst: 120, blizzard: 800,
   ice_shatter: 220, hw_charge: 250, hw_slam: 200, hw_bolt: 30 };
 const MAX_VOICES = 24;
 // 타격음 같은 일반 소리는 COMMON까지만 써서, 궁극기·경고음 자리를 남김. 어떤 경우에도 MAX_VOICES는 넘지 않음
 const COMMON_VOICES = 16;
 const PRIORITY: ReadonlySet<Sfx> = new Set<Sfx>(['hurt', 'boss', 'level', 'war', 'revive', 'ult_palm', 'ult_wave', 'ult_taiji', 'taiji_sword', 'ult_36', 'ult_36_fin', 'blizzard', 'ice_dragon', 'blood_slash', 'fire_blast', 'thunder_big', 'ice_shatter', 'hw_charge', 'hw_slam', 'hw_bolt', 'dragon_storm']);
-let cap = COMMON_VOICES, wet = 0, verbIn: GainNode, bgmVerbIn: GainNode;
+let cap = COMMON_VOICES, wet = 0, verbIn: GainNode;
+/** BGM 체인 끝단 볼륨. softLp·punchLp는 특정 효과음만 거치는 로우패스, dest는 지금 재생 중인 효과음의 출구 */
+let bgmMaster: GainNode, softLp: BiquadFilterNode, punchLp: BiquadFilterNode, dest: AudioNode | undefined;
+const SOFT: ReadonlySet<Sfx> = new Set<Sfx>(['dragon_storm', 'ice_shatter', 'hw_charge', 'hw_slam', 'hw_bolt']);
 let ac: AudioContext | undefined, sfxBus: GainNode, bgmBus: GainNode, noiseBuf: AudioBuffer;
 let voices = 0, combo = 0, comboAt = 0;
 const last: Partial<Record<Sfx, number>> = {};
@@ -34,7 +37,19 @@ function ensure() {
     }
     limit.curve = curve;
     comp.connect(limit); limit.connect(c.destination);
-    sfxBus = c.createGain(); bgmBus = c.createGain(); sfxBus.connect(comp); bgmBus.connect(comp);
+    sfxBus = c.createGain(); bgmBus = c.createGain(); sfxBus.connect(comp);
+    const lowpass = (hz: number, q: number, out: AudioNode) => {
+      const x = c.createBiquadFilter(); x.type = 'lowpass'; x.frequency.value = hz; x.Q.value = q; x.connect(out); return x;
+    };
+    softLp = lowpass(6500, 0.5, sfxBus); punchLp = lowpass(1400, 0.7, sfxBus);
+    // BGM 전용 체인: bgmBus → lowpass → (원음 + 지연 잔향) → 컴프레서 → master. 효과음 컴프레서와 분리해 서로 눌리지 않게 함
+    const bgmComp = c.createDynamicsCompressor();
+    bgmComp.threshold.value = -8; bgmComp.ratio.value = 2.5; bgmComp.attack.value = 0.01; bgmComp.release.value = 0.25;
+    bgmMaster = c.createGain(); bgmComp.connect(bgmMaster); bgmMaster.connect(limit);
+    const bgmLp = lowpass(3200, 0.7, bgmComp);
+    const delay = c.createDelay(1), feedback = c.createGain(), delayWet = c.createGain();
+    delay.delayTime.value = 0.24; feedback.gain.value = 0.22; delayWet.gain.value = 0.18;
+    bgmBus.connect(bgmLp); bgmLp.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(delayWet); delayWet.connect(bgmComp);
     noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -44,9 +59,6 @@ function ensure() {
     const verb = c.createConvolver(), verbOut = c.createGain();
     verb.buffer = ir; verbIn = c.createGain(); verbOut.gain.value = 0.5;
     verbIn.connect(verb); verb.connect(verbOut); verbOut.connect(sfxBus);
-    const bgmVerb = c.createConvolver(), bgmVerbOut = c.createGain();
-    bgmVerb.buffer = ir; bgmVerbIn = c.createGain(); bgmVerbOut.gain.value = 0.5;
-    bgmVerbIn.connect(bgmVerb); bgmVerb.connect(bgmVerbOut); bgmVerbOut.connect(bgmBus);
     ac = c; applyVolume();
   } catch { /* 오디오 미지원 */ }
   return ac;
@@ -54,8 +66,9 @@ function ensure() {
 function applyVolume() {
   if (!ac) return;
   const m = settings.muted ? 0 : 1;
-  sfxBus.gain.setTargetAtTime(settings.sfx * m * 0.8, ac.currentTime, 0.03);
-  bgmBus.gain.setTargetAtTime(settings.bgm * m * 0.45, ac.currentTime, 0.03);
+  sfxBus.gain.setTargetAtTime(settings.sfx * m * 0.94, ac.currentTime, 0.03);
+  // 기본 설정(bgm 0.6)에서 0.24
+  bgmMaster.gain.setTargetAtTime(settings.bgm * m * 0.4, ac.currentTime, 0.03);
 }
 
 function env(out: AudioNode, t: number, vol: number, dur: number, attack = 0.005) {
@@ -63,7 +76,7 @@ function env(out: AudioNode, t: number, vol: number, dur: number, attack = 0.005
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(vol, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  g.connect(out);
+  g.connect(out === sfxBus ? dest ?? out : out);
   if (wet && out === sfxBus) { const send = ac!.createGain(); send.gain.value = wet; g.connect(send); send.connect(verbIn); }
   return g;
 }
@@ -124,19 +137,19 @@ const SOUNDS: Record<Sfx, (n: number) => void> = {
   },
   // 2·3단 파동 여진 (n = 1, 2)
   ult_wave: n => { wet = 0.4; tone(78 - n * 10, 0.6, 0.45 - n * 0.06, 'sine', 28); noise(0.4, 0.28, 'lowpass', 900 - n * 200, 80); tone(220 + n * 112, 0.7, 0.07, 'sine'); },
-  // 태극혜검 발동: 사찰 대종 공명. 살짝 어긋난 배음쌍이 맥놀이를 만듦
+  // 태극혜검 발동(D안): 종채 타격 + 대종 배음 4층. 196·198.2Hz의 맥놀이로 "웅~웅~" 울림
   ult_taiji: () => {
-    wet = 0.55;
-    [[65, 3.4, 0.42], [65.7, 3.2, 0.24], [131, 2.8, 0.2], [156.5, 2.4, 0.13], [197, 1.9, 0.08], [263, 1.4, 0.05]]
-      .forEach(([f, d, v]) => tone(f, d, v, 'sine', f * 0.996, 0, sfxBus, ac!.currentTime, 0.012));
-    noise(0.12, 0.3, 'lowpass', 700, 150);
+    wet = 0.15;
+    const at = ac!.currentTime;
+    noise(0.03, 0.55, 'bandpass', 420, 420, 0, 1.5, sfxBus, at, 0.002);
+    ([[196, 1.1, 0.42], [198.2, 1.15, 0.2], [392, 0.85, 0.3], [541, 0.55, 0.18], [798, 0.32, 0.09]] as const)
+      .forEach(([f, d, v]) => tone(f, d, v, 'sine', f, 0, sfxBus, at, 0.006));
   },
-  // 검 한 자루 명중: 묵직한 내공 타격 "팍". 타격마다 음정 0.93~1.09
+  // 태극혜검 타격(C안): 내공 펀치 + 검기 관통을 동시에. 타격마다 음정 0.92~1.12
   taiji_sword: () => {
-    const p = 0.93 + Math.random() * 0.16;
-    tone(150 * p, 0.09, 0.34, 'sine', 52 * p);
-    noise(0.045, 0.26, 'lowpass', 1100 * p, 240);
-    noise(0.022, 0.2, 'bandpass', 2100 * p, 1300 * p, 0, 1.4);
+    const p = 0.92 + Math.random() * 0.2;
+    dest = punchLp; tone(340 * p, 0.075, 0.45, 'triangle', 95 * p, 0, sfxBus, ac!.currentTime, 0.002);
+    dest = undefined; noise(0.032, 0.32, 'bandpass', 2100 * p, 2100 * p, 0, 1.8, sfxBus, ac!.currentTime, 0.001);
   },
   // 삼십육검 연격: n = 진행도(0~100), 갈수록 높고 짧게
   ult_36: n => { const k = Math.min(100, n) / 100, f = 2400 + 3600 * k; noise(0.07 - 0.03 * k, 0.55, 'bandpass', f, f * 2, 0, 6); tone(f * 0.6, 0.05, 0.05, 'triangle', f * 0.9); },
@@ -219,132 +232,146 @@ export function sfx(name: Sfx, n = 0) {
     if (now - (last[name] ?? -1e9) < GAP[name]) return;
     cap = PRIORITY.has(name) ? MAX_VOICES : COMMON_VOICES;
     if (voices >= cap) return;
-    last[name] = now; wet = 0; SOUNDS[name](n);
-  } catch { /* 무시 */ } finally { wet = 0; }
+    last[name] = now; wet = 0; dest = SOFT.has(name) ? softLp : undefined; SOUNDS[name](n);
+  } catch { /* 무시 */ } finally { wet = 0; dest = undefined; }
 }
 
-// --- BGM: 외부 음원 없이 악보 문자열을 합성. 숫자·a~f = 음계 위치(시작), '-' = 늘임, '.' = 쉼 ---
+// --- BGM: 정제한 동양 악기 5종 합성. 모든 음은 attack 8ms 이상 + 지수 감쇠 + 전용 lowpass. 각진 파형(square·sawtooth) 금지 ---
+// 악보: 숫자·a~f = 음계 위치(시작), '-' = 늘임, '.' = 쉼
 type Track = 'title' | 'cave' | 'bamboo' | 'canyon' | 'battlefield' | 'ice' | 'namgung' | 'hwasan' | 'boss1' | 'boss2' | 'boss3';
-type Inst = 'daegeum' | 'piri' | 'strings' | 'zheng' | 'geomungo' | 'pipa';
-type Drum = 'daego' | 'kung' | 'deok' | 'kkwaeng' | 'blade';
+type Inst = 'flute' | 'zheng' | 'geomungo' | 'pipa';
+type Drum = 'taiko' | 'janggu' | 'gong' | 'metal';
 interface Part { i: Inst; v: number; oct?: number; p: string }
 interface Song {
-  /** 16분음표 1칸(초). 곡 안에서는 고정 — 보스 체력에 따른 가속 없음 */
-  step: number; scale: number[]; parts: Part[]; drums?: Partial<Record<Drum, string>>;
-  pad?: { every: number; chords: number[][]; v: number; choir?: boolean }; amb?: 'fire' | 'wind';
+  /** 곡 안에서는 템포 고정 — 보스 체력에 따른 가속 없음 */
+  bpm: number; root: number; scale: number[]; parts: Part[]; drums?: Partial<Record<Drum, string>>;
+  pad?: { every: number; chords: number[][]; v: number }; fire?: boolean;
 }
-const PYEONG = [0, 2, 4, 7, 9], GYEMYEON = [0, 3, 5, 7, 10], SALGI = [0, 1, 3, 6, 7];
+const MAJOR = [0, 2, 4, 7, 9], MINOR = [0, 3, 5, 7, 10], SALGI = [0, 1, 3, 6, 7];
+const C3 = 130.81, D3 = 146.83, E3 = 164.81, Fs3 = 185, G3 = 196, A2 = 110, B2 = 123.47;
 const SONGS: Record<Track, Song> = {
-  // 강호의 서막: 유려한 현·대금 + 절제된 대북
-  title: { step: 0.22, scale: PYEONG, parts: [
-    { i: 'daegeum', v: 0.19, oct: 1, p: '5---7---8-------7-5-7---8---a---9---8---7-------5-7-8-7-5-------' },
-    { i: 'strings', v: 0.09, p: '0---------------3---------------2---------------4-------3-------' },
-    { i: 'zheng', v: 0.13, p: '0.2.3.5.3.2.....3.5.7.8.7.5.....2.4.5.7.5.4.....4.5.7.9.a.......' },
-  ], drums: { daego: 'x...............x.......x.......', deok: '............x.x.............x...' } },
-  // 모닥불과 비급: 거문고·고쟁 아르페지오 + 장작 타는 소리
-  cave: { step: 0.3, scale: PYEONG, amb: 'fire', parts: [
-    { i: 'geomungo', v: 0.17, p: '0---..3.5---....2---..4.7---....3---..5.8---....1---..3.5-------' },
-    { i: 'zheng', v: 0.07, oct: 1, p: '....5.7.8.......3...5.7.......5.....7.8.a...........8.7.5.......' },
-  ] },
-  // 야간 순찰: 저음 장구 + 서늘한 대금·피리
-  bamboo: { step: 0.17, scale: GYEMYEON, parts: [
-    { i: 'daegeum', v: 0.15, oct: 1, p: 'a-------9---8---....7-------5---................6---7---5-------' },
-    { i: 'piri', v: 0.05, p: '................................5-----6-5-------3-----2---0-----' },
+  // 강호의 서막 (D단조): 대금 + 고쟁 + 대북
+  title: { bpm: 78, root: D3, scale: MINOR, parts: [
+    { i: 'flute', v: 0.17, oct: 1, p: '5---7---8-------7-5-7---8---a---9---8---7-------5-7-8-7-5-------' },
+    { i: 'zheng', v: 0.14, p: '0.2.3.5.3.2.....3.5.7.8.7.5.....2.4.5.7.5.4.....4.5.7.9.a.......' },
+  ], drums: { taiko: 'x...............x.......x.......' } },
+  // 모닥불과 비급 (G장조): 거문고 아르페지오 + 패드
+  cave: { bpm: 68, root: G3, scale: MAJOR, fire: true, parts: [
+    { i: 'geomungo', v: 0.17, oct: -1, p: '0.2.3.5.7.5.3.2.2.3.4.7.9.7.4.3.3.4.5.8.a.8.5.4.1.2.3.5.6.5.3.2.' },
+  ], pad: { every: 32, v: 0.045, chords: [[0, 2, 3], [2, 4, 5], [3, 5, 7], [1, 3, 5]] } },
+  // 야간 순찰 (E단조): 저음 장구 + 서늘한 대금
+  bamboo: { bpm: 92, root: E3, scale: MINOR, parts: [
+    { i: 'flute', v: 0.15, oct: 1, p: 'a-------9---8---....7-------5---................6---7---5-------' },
     { i: 'geomungo', v: 0.13, oct: -1, p: '0.....0...1.0...0.....0...3.2...' },
-  ], drums: { kung: 'x.....x.....x...x.....x...x.....', deok: '....x.......x.x.....x.....x...x.' } },
-  // 호걸의 난투: 강한 타악 + 꽹과리
-  canyon: { step: 0.14, scale: GYEMYEON, parts: [
-    { i: 'pipa', v: 0.1, p: '0.00.3.5.5.3.2..0.00.3.5.7.6.5..' },
-    { i: 'piri', v: 0.07, oct: 1, p: '5---3-5-7---5---8-7-5---3-------....5-7-8---7---a-8-7-5-3---5---' },
-  ], drums: { daego: 'x..x..x.x..x..x.', kung: '..x...x...x.x.x.', deok: '....x.......x.xx', kkwaeng: 'x.x...x.x.x...xx' } },
-  // 쉴 틈 없는 혈투: 16비트 쾌속 북 + 날렵한 비파
-  battlefield: { step: 0.11, scale: GYEMYEON, parts: [
-    { i: 'pipa', v: 0.1, p: '5535653.5535875.3323532.6657875.' },
-    { i: 'strings', v: 0.06, p: '5-------6-------7-------6---5---3-------5-------2-------3---4---' },
-  ], drums: { daego: 'x...x...x..xx...', kung: '..x...x...x...x.', deok: 'xx.xxx.xxx.xxx.x' } },
-  // 눈보라 질주: 차가운 고쟁 속주 + 설원 패드
-  ice: { step: 0.12, scale: GYEMYEON, amb: 'wind', parts: [
-    { i: 'zheng', v: 0.075, oct: 1, p: '05783578a8753875058a358ac a875875'.replace(/ /g, '') },
-    { i: 'daegeum', v: 0.08, oct: 1, p: '................................a-----------8---9-----------7---' },
-  ], pad: { every: 32, v: 0.05, chords: [[0, 2, 3], [1, 3, 5]] }, drums: { daego: 'x.......x.....x.', deok: '....x.......x...' } },
-  // 연무장 대련: 경쾌한 비파 + 장구
-  namgung: { step: 0.14, scale: PYEONG, parts: [
-    { i: 'pipa', v: 0.11, p: '5.78.7.58.a8.7..3.57.5.37.87.5..' },
-    { i: 'daegeum', v: 0.08, oct: 1, p: '................................8---7-5-7-------a---8-7-5-------' },
+  ], drums: { janggu: 'x...x.x.....x...x...x.x...x...x.' } },
+  // 호걸의 난투 (A단조): 장구·대북 + 비파 + 절제된 징
+  canyon: { bpm: 118, root: A2, scale: MINOR, parts: [
+    { i: 'pipa', v: 0.11, oct: 1, p: '0.00.3.5.5.3.2..0.00.3.5.7.6.5..' },
+    { i: 'pipa', v: 0.07, oct: 2, p: '5---3-5-7---5---8-7-5---3-------....5-7-8---7---a-8-7-5-3---5---' },
+  ], drums: { taiko: 'x..x..x.x..x..x.', janggu: '..x.x.x...x.x.xx', gong: 'x...............................' } },
+  // 쉴 틈 없는 혈투 (D단조): 대북 + 비파 16분
+  battlefield: { bpm: 134, root: D3, scale: MINOR, parts: [
+    { i: 'pipa', v: 0.1, oct: 1, p: '5535653.5535875.3323532.6657875.' },
+  ], pad: { every: 32, v: 0.035, chords: [[0, 2, 3], [1, 3, 5]] }, drums: { taiko: 'x...x...x..xx...', janggu: '..x.x.x...x.x.xx' } },
+  // 눈보라 질주 (F#단조): 영롱한 고쟁 아르페지오 + 서늘한 패드
+  ice: { bpm: 112, root: Fs3, scale: MINOR, parts: [
+    { i: 'zheng', v: 0.08, oct: 1, p: '05783578a8753875058a358aca875875' },
+  ], pad: { every: 32, v: 0.05, chords: [[0, 2, 3], [1, 3, 5]] }, drums: { taiko: 'x.......x.....x.' } },
+  // 연무장 대련 (C단조): 비파 + 장구
+  namgung: { bpm: 122, root: C3, scale: MINOR, parts: [
+    { i: 'pipa', v: 0.11, oct: 1, p: '5.78.7.58.a8.7..3.57.5.37.87.5..' },
+    { i: 'pipa', v: 0.08, oct: 2, p: '................................8---7-5-7-------a---8-7-5-------' },
     { i: 'geomungo', v: 0.12, oct: -1, p: '0...3...4...3...' },
-  ], drums: { kung: 'x..x..x.x..x....', deok: '..x...x...x.x.x.' } },
-  // 결전의 산봉우리: 비장한 고속 현악 + 대북
-  hwasan: { step: 0.12, scale: GYEMYEON, parts: [
-    { i: 'strings', v: 0.085, oct: 1, p: 'a-----8-7---8---9-----7-5---7---8-----7-5---3-5-7---8---a---c---' },
-    { i: 'pipa', v: 0.065, p: '0357035713581358035703572468246 8'.replace(/ /g, '') },
-  ], pad: { every: 32, v: 0.04, chords: [[0, 2, 3], [4, 6, 8]] }, drums: { daego: 'x.....x.x.....x.x.....x.x..x.xx.', deok: '....x.......x...' } },
-  // 살기 팽창: 반음계 단조 + 광폭 리듬
-  boss1: { step: 0.13, scale: SALGI, parts: [
+  ], drums: { janggu: 'x.xx..x.x.x.x.x.' } },
+  // 결전의 산봉우리 (B단조): 비장한 대금 + 고속 현 + 대북
+  hwasan: { bpm: 128, root: B2, scale: MINOR, parts: [
+    { i: 'flute', v: 0.13, oct: 2, p: 'a-----8-7---8---9-----7-5---7---8-----7-5---3-5-7---8---a---c---' },
+    { i: 'pipa', v: 0.07, oct: 1, p: '03570357135813580357035724682468' },
+  ], pad: { every: 32, v: 0.035, chords: [[0, 2, 3], [4, 6, 8]] }, drums: { taiko: 'x.....x.x.....x.x.....x.x..x.xx.' } },
+  // 살기 팽창: 반음계 단조 + 묵직한 대북
+  boss1: { bpm: 136, root: D3, scale: SALGI, parts: [
     { i: 'geomungo', v: 0.16, oct: -1, p: '00.0.1000.0.3.2100.0.1004.3.2.1.' },
-    { i: 'strings', v: 0.075, oct: 1, p: '5---------------6---------------8-------------7-6---5---6-------' },
-    { i: 'piri', v: 0.05, oct: 1, p: '................3-4-3---........................8-9-8-6-5-------' },
-  ], drums: { daego: 'x..x..x.x.x..xxx', kung: '..x...x...x...x.', deok: '....x..x....x.x.' } },
-  // 7/8 변박 긴박감 (1마디 = 14칸, 2+2+3)
-  boss2: { step: 0.115, scale: GYEMYEON, parts: [
-    { i: 'strings', v: 0.085, oct: 1, p: '5.5.6.5.8.7.6.5.5.6.5.a.9.8.' },
-    { i: 'pipa', v: 0.09, p: '0.0.0.3.5.3.2.0.0.0.5.6.5.3.' },
-  ], drums: { daego: 'x...x...x.....', kung: '..x...x...x.x.', deok: '......x.....xx', blade: 'x...x...x.x.x.' } },
-  // 초월적 경지: 서늘한 합창 패드 + 칼날 같은 고음 타악
-  boss3: { step: 0.14, scale: GYEMYEON, parts: [
-    { i: 'zheng', v: 0.065, oct: 2, p: '5.......3.......6.....5.........7.......5.......a...9...8.......' },
-    { i: 'strings', v: 0.065, p: '0-------1-------0-------3---2---' },
-  ], pad: { every: 32, v: 0.075, choir: true, chords: [[0, 3, 5], [1, 3, 6], [0, 2, 5], [2, 4, 7]] }, drums: { daego: 'x...........x.x.', blade: '....x..x....x.xx', kkwaeng: '............................x...' } },
+    { i: 'flute', v: 0.09, oct: 1, p: '5---------------6---------------8-------------7-6---5---6-------' },
+  ], pad: { every: 32, v: 0.04, chords: [[0, 1, 3], [1, 2, 4]] }, drums: { taiko: 'x..x..x.x.x..xxx', janggu: '..x.x...x.x...x.' } },
+  // 7/8 변박 (1마디 = 16분음표 14칸, 2+2+3 → 0·4·8칸 강세)
+  boss2: { bpm: 144, root: D3, scale: MINOR, parts: [
+    { i: 'pipa', v: 0.09, oct: 1, p: '5.5.6.5.8.7.6.5.5.6.5.a.9.8.' },
+    { i: 'pipa', v: 0.1, p: '0.0.0.3.5.3.2.0.0.0.5.6.5.3.' },
+  ], drums: { taiko: 'x...x...x.....', janggu: '..x...x...x.xx' } },
+  // 초월적 경지: 합창 패드 + 맑은 금속 타점 + 대금
+  boss3: { bpm: 132, root: E3, scale: MINOR, parts: [
+    { i: 'flute', v: 0.12, oct: 1, p: '5-------6-------8-------7---6---a-------8-------9---7---5-------' },
+  ], pad: { every: 32, v: 0.075, chords: [[0, 3, 5], [1, 3, 6], [0, 2, 5], [2, 4, 7]] }, drums: { taiko: 'x...........x.x.', metal: '....x.......x...........x.....x.' } },
 };
-const ROOT = 146.83;
-const freq = (scale: number[], deg: number, oct = 0) => ROOT * 2 ** ((scale[deg % scale.length] + 12 * (Math.floor(deg / scale.length) + oct)) / 12);
+const freq = (s: Song, deg: number, oct = 0) => s.root * 2 ** ((s.scale[deg % s.scale.length] + 12 * (Math.floor(deg / s.scale.length) + oct)) / 12);
 
-/** 현을 뜯는 음색: 저역 필터를 빠르게 닫음 */
-function pluck(f: number, t: number, vol: number, dur: number, type: OscillatorType, bright: number) {
-  const o = ac!.createOscillator(), lp = ac!.createBiquadFilter();
-  o.type = type; o.frequency.setValueAtTime(f * 1.012, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
-  lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * bright, t); lp.frequency.exponentialRampToValueAtTime(f * 1.4, t + dur * 0.5);
-  o.connect(lp); lp.connect(env(track!, t, vol, dur, 0.004)); run(o, t, dur, false);
+/** BGM 한 음의 출구: 전용 lowpass → 음량 envelope → 곡. release를 주면 그 전까지 음량 유지 */
+function voice(t: number, dur: number, vol: number, attack: number, hz: number, q = 0.7, release = 0) {
+  const lp = ac!.createBiquadFilter(), g = ac!.createGain();
+  lp.type = 'lowpass'; lp.Q.value = q; lp.frequency.value = hz;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  if (release) g.gain.setValueAtTime(vol, t + Math.max(attack, dur - release));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  lp.connect(g); g.connect(track!);
+  return lp;
 }
-/** 길게 끄는 음색(대금·피리·현악): 어긋난 두 진동 + 늦게 들어오는 농현 */
-function bow(f: number, t: number, dur: number, vol: number, type: OscillatorType, cutoff: number, detune: number) {
-  const lp = ac!.createBiquadFilter(), g = env(track!, t, vol, dur, Math.min(0.14, dur * 0.35));
+/** sine·triangle만 사용. to를 주면 slide초 동안 음정 하강 */
+function osc(type: 'sine' | 'triangle', f: number, t: number, dur: number, out: AudioNode, gain = 1, cents = 0, to = 0, slide = 0) {
+  const o = ac!.createOscillator(), g = ac!.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = cents; g.gain.value = gain;
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + slide);
+  o.connect(g); g.connect(out); run(o, t, dur, false);
+  return o;
+}
+/** 1) 고쟁·비파·거문고: 필터가 부드럽게 닫히는 현 */
+function playPluck(f: number, t: number, dur: number, vol: number, bright: number) {
+  const top = Math.min(9000, f * bright), lp = voice(t, dur, vol, 0.008, top, 1.2);
+  lp.frequency.setValueAtTime(top, t + 0.01); lp.frequency.exponentialRampToValueAtTime(f * 1.4, t + dur);
+  osc('triangle', f, t, dur, lp); osc('sine', f * 2, t, dur, lp, 0.25);
+}
+/** 2) 대금·피리: 배음 + 5.2Hz 비브라토 + 옅은 호흡 */
+function playFlute(f: number, t: number, dur: number, vol: number) {
+  const len = Math.max(dur, 0.25), lp = voice(t, len, vol, 0.06, Math.min(8000, f * 6), 0.7, 0.12);
   const lfo = ac!.createOscillator(), depth = ac!.createGain();
-  lp.type = 'lowpass'; lp.frequency.value = cutoff; lp.connect(g);
-  lfo.frequency.value = 5.5; depth.gain.setValueAtTime(0, t); depth.gain.linearRampToValueAtTime(f * 0.01, t + dur * 0.6);
-  lfo.connect(depth); run(lfo, t, dur, false);
-  for (const d of [-detune, detune]) {
-    const o = ac!.createOscillator();
-    o.type = type; o.frequency.value = f; o.detune.value = d;
-    depth.connect(o.frequency); o.connect(lp); run(o, t, dur, false);
+  lfo.frequency.value = 5.2; depth.gain.value = f * 0.008; lfo.connect(depth); run(lfo, t, len, false);
+  depth.connect(osc('sine', f, t, len, lp).frequency);
+  depth.connect(osc('sine', f * 2, t, len, lp, 0.18).frequency);
+  noise(len, 0.06, 'bandpass', f * 2, f * 2, 0, 2, lp, t, 0.06);
+}
+/** 3) 대북(taiko)·장구(janggu)·징 포인트(gong_rim) */
+function playDrum(type: 'taiko' | 'janggu' | 'gong_rim', vol: number, t: number, f = 587) {
+  if (type === 'taiko') osc('sine', 115, t, 0.4, voice(t, 0.4, vol, 0.008, 240), 1, 0, 44, 0.14);
+  else if (type === 'janggu') {
+    osc('triangle', 260, t, 0.14, voice(t, 0.14, vol, 0.008, 2400), 1, 0, 110, 0.07);
+    const skin = ac!.createBiquadFilter(); skin.type = 'lowpass'; skin.frequency.value = 2400; skin.connect(track!);
+    noise(0.025, vol * 0.4, 'bandpass', 900, 900, 0, 2, skin, t, 0.008);
+  } else {
+    const lp = voice(t, 0.7, vol, 0.008, 2400);
+    [1, 1.41, 2.76].forEach((m, i) => osc('sine', f * m, t, 0.7, lp, 1 - i * 0.3));
   }
+}
+/** 4) 동양 현악·합창 패드: sine + ±4 cent triangle */
+function playPad(freqs: number[], t: number, dur: number, vol: number) {
+  const lp = voice(t, dur, vol, 0.45, 1100, 0.7, 0.6);
+  for (const f of freqs) { osc('sine', f, t, dur, lp); for (const c of [-4, 4]) osc('triangle', f, t, dur, lp, 0.4, c); }
+}
+/** 5) 동굴 전용: 잔잔한 모닥불 소리 */
+function playCampfireTick(t: number) {
+  const lp = ac!.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000; lp.connect(track!);
+  noise(0.05, 0.025, 'bandpass', 1800, 1800, 0, 1.5, lp, t, 0.008);
 }
 const PLAY: Record<Inst, (f: number, t: number, dur: number, v: number) => void> = {
-  daegeum: (f, t, dur, v) => { bow(f, t, dur, v * 0.6, 'sine', 6000, 3); noise(dur * 0.7, v * 0.2, 'bandpass', f * 3, f * 3, 0, 1.5, track!, t); },
-  piri: (f, t, dur, v) => bow(f, t, dur, v, 'square', Math.min(9000, f * 4), 2),
-  strings: (f, t, dur, v) => bow(f, t, dur, v, 'sawtooth', Math.min(9000, f * 5), 9),
-  zheng: (f, t, _d, v) => { pluck(f, t, v, 0.9, 'sawtooth', 9); pluck(f * 2, t, v * 0.35, 0.5, 'triangle', 6); },
-  geomungo: (f, t, dur, v) => { pluck(f, t, v, Math.max(0.9, dur), 'sawtooth', 5); noise(0.025, v * 0.35, 'bandpass', 900, 500, 0, 1.5, track!, t); },
-  pipa: (f, t, _d, v) => { pluck(f, t, v, 0.28, 'square', 7); pluck(f, t, v * 0.5, 0.2, 'sawtooth', 12); },
+  flute: (f, t, dur, v) => playFlute(f, t, dur, v),
+  zheng: (f, t, _d, v) => playPluck(f, t, 1.0, v, 7),
+  geomungo: (f, t, dur, v) => playPluck(f, t, Math.max(0.9, dur), v, 4),
+  pipa: (f, t, _d, v) => playPluck(f, t, 0.32, v, 6),
 };
 const HIT: Record<Drum, (t: number) => void> = {
-  daego: t => { tone(96, 0.45, 0.46, 'sine', 40, 0, track!, t); noise(0.08, 0.14, 'lowpass', 500, 180, 0, 1, track!, t); },
-  kung: t => tone(170, 0.17, 0.2, 'sine', 88, 0, track!, t),
-  deok: t => { noise(0.045, 0.14, 'bandpass', 1900, 1500, 0, 1.6, track!, t); tone(430, 0.04, 0.07, 'triangle', 300, 0, track!, t); },
-  kkwaeng: t => { tone(1480, 0.11, 0.035, 'square', 1455, 0, track!, t); tone(2233, 0.08, 0.025, 'square', 2200, 0, track!, t); noise(0.06, 0.06, 'highpass', 5000, 5000, 0, 1, track!, t); },
-  blade: t => { noise(0.035, 0.11, 'highpass', 7600, 9000, 0, 1, track!, t); tone(5274, 0.07, 0.022, 'triangle', 5200, 0, track!, t); },
+  taiko: t => playDrum('taiko', 0.46, t),
+  janggu: t => playDrum('janggu', 0.16, t),
+  gong: t => playDrum('gong_rim', 0.035, t),
+  metal: t => playDrum('gong_rim', 0.03, t, 880),
 };
-/** 패드·합창: 합창은 두 개의 포먼트 대역을 통과 */
-function pad(f: number, t: number, dur: number, vol: number, choir: boolean) {
-  const g = env(track!, t, vol, dur, dur * 0.35);
-  const filters = (choir ? [750, 1150] : [1100]).map(hz => {
-    const x = ac!.createBiquadFilter(); x.type = choir ? 'bandpass' : 'lowpass'; x.frequency.value = hz; x.Q.value = choir ? 3 : 0.7; x.connect(g); return x;
-  });
-  for (const d of [-7, 7]) {
-    const o = ac!.createOscillator();
-    o.type = choir ? 'sawtooth' : 'triangle'; o.frequency.value = f; o.detune.value = d;
-    filters.forEach(x => o.connect(x)); run(o, t, dur, false);
-  }
-}
 /** 악보를 칸별 [음, 길이]로 한 번만 해석 */
 const parsed = new Map<string, ([number, number] | undefined)[]>();
 function notes(p: string) {
@@ -371,26 +398,21 @@ function setTrack(name: Track) {
     old.gain.linearRampToValueAtTime(0, t + FADE); setTimeout(() => old.disconnect(), 5000);
   }
   track = ac.createGain(); track.gain.setValueAtTime(0, t); track.gain.linearRampToValueAtTime(1, t + FADE); track.connect(bgmBus);
-  const send = ac.createGain(); send.gain.value = 0.28; track.connect(send); send.connect(bgmVerbIn);
   current = name; step = 0; nextAt = t + 0.05;
 }
 function schedule() {
   if (!ac || !track || !current || ac.state !== 'running' || settings.muted || settings.bgm <= 0) return;
-  const s = SONGS[current];
+  const s = SONGS[current], len = 15 / s.bpm; // 16분음표 1칸(초)
   if (nextAt < ac.currentTime) nextAt = ac.currentTime + 0.05;
-  for (; nextAt < ac.currentTime + 0.3; nextAt += s.step, step++) {
+  for (; nextAt < ac.currentTime + 0.3; nextAt += len, step++) {
     for (const part of s.parts) {
       const n = notes(part.p)[step % part.p.length];
-      if (n) PLAY[part.i](freq(s.scale, n[0], part.oct), nextAt, n[1] * s.step * 0.97, part.v);
+      if (n) PLAY[part.i](freq(s, n[0], part.oct), nextAt, n[1] * len * 0.97, part.v);
     }
     for (const [k, p] of Object.entries(s.drums ?? {}) as [Drum, string][]) if (p[step % p.length] === 'x') HIT[k](nextAt);
     const P = s.pad;
-    if (P && step % P.every === 0) for (const d of P.chords[step / P.every % P.chords.length]) pad(freq(s.scale, d, P.choir ? 1 : 0), nextAt, P.every * s.step * 1.1, P.v, !!P.choir);
-    if (s.amb === 'fire') {
-      if (Math.random() < 0.3) noise(0.018, 0.02 + Math.random() * 0.07, 'highpass', 2200 + Math.random() * 3500, 3000, Math.random() * s.step, 1, track, nextAt);
-      if (step % 16 === 0) noise(s.step * 18, 0.05, 'lowpass', 320, 240, 0, 1, track, nextAt, s.step * 5);
-    }
-    if (s.amb === 'wind' && step % 32 === 0) noise(s.step * 34, 0.09, 'bandpass', 420, 1300, 0, 2.5, track, nextAt, s.step * 16);
+    if (P && step % P.every === 0) playPad(P.chords[step / P.every % P.chords.length].map(d => freq(s, d)), nextAt, P.every * len * 1.1, P.v);
+    if (s.fire && Math.random() < 0.08) playCampfireTick(nextAt + Math.random() * len);
   }
 }
 const BOSS_TRACK: Record<string, Track> = { namgung: 'boss2', hwasan: 'boss3' };
