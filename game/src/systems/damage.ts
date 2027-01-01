@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { rollScroll } from './scroll';
+import { paceScroll, rollScroll } from './scroll';
 import { relicCrit } from './relics';
 import { sfx } from './audio';
 import { safePlay } from './anim';
@@ -159,6 +159,7 @@ export function hit(s: Battle, f: Sprite, amount: number, src: string, quiet = f
   }
   if (boss) rollScroll(s, 'boss', f.x, fy);
   else if (f.getData('elite')) rollScroll(s, f.getData('eliteTier') >= 2 ? 'red' : 'green', f.x + 10, fy);
+  if (!boss && !f.getData('elite') && !f.getData('prop')) paceScroll(s, f.x, fy);
   const tier: number = boss ? f.getData('tier') ?? 0 : 0;
   if (tier) {
     const E = W.endless.boss;

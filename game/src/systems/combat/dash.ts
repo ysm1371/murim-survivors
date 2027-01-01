@@ -42,7 +42,7 @@ function flashSlash(s: Battle, o: Owned) {
   slashCombo(s, a, st.damage, st.area);
   for (const f of [...s.foes.getChildren()] as Sprite[]) {
     const k = Phaser.Math.Clamp(((f.x - x0) * dx + (bodyY(f) - y0) * dy) / (len * len), 0, 1);
-    if (Phaser.Math.Distance.Between(x0 + dx * k, y0 + dy * k, f.x, bodyY(f)) > 62 * st.area * s.stats.area) continue;
+    if (Phaser.Math.Distance.Between(x0 + dx * k, y0 + dy * k, f.x, bodyY(f)) > 52 * st.area * s.stats.area) continue;
     if (!f.getData('boss') && !f.getData('prop') && !f.getData('dummy')) f.setData({ kb: 0.12, kx: Math.cos(a), ky: Math.sin(a), kv: 200 });
     f.setData({ burn: 2, burnDps: st.damage * 0.2, burnSrc: m.id });
     hit(s, f, st.damage, m.id);
@@ -53,7 +53,7 @@ function flashSlash(s: Battle, o: Owned) {
     const k = 0.9 * FLASH_FX * st.area * s.stats.area * BLADE.size;
     fx(s, 'double-slash', x, y).setOrigin(0.46, 0.56).setRotation(a + (i % 2 ? 0.5 : -0.5)).setScale(k, k * BLADE.thin).setDepth(6).setAlpha(BLADE.alpha);
     for (const f of [...s.foes.getChildren()] as Sprite[])
-      if (Phaser.Math.Distance.Between(x, y, f.x, bodyY(f)) <= 74 * st.area * s.stats.area + 12) hit(s, f, st.damage * m.extra!, m.id);
+      if (Phaser.Math.Distance.Between(x, y, f.x, bodyY(f)) <= 62 * st.area * s.stats.area + 12) hit(s, f, st.damage * m.extra!, m.id);
   });
 }
 /** 잔상 3개가 순서대로 베고, 대시 끝에서 청·홍 교차베기 + 광역 마무리 */
@@ -77,6 +77,6 @@ function slashCombo(s: Battle, a: number, damage: number, grow: number) {
     cut('double-slash', x, y, 0, 1.25, 0.46, 0.56);
     s.cameras.main.shake(60, 0.0018);
     for (const f of [...s.foes.getChildren()] as Sprite[])
-      if (Phaser.Math.Distance.Between(x, y, f.x, bodyY(f)) <= 84 * grow * s.stats.area + 12) hit(s, f, damage * 0.6, 'meteor_flash');
+      if (Phaser.Math.Distance.Between(x, y, f.x, bodyY(f)) <= 70 * grow * s.stats.area + 12) hit(s, f, damage * 0.6, 'meteor_flash');
   });
 }

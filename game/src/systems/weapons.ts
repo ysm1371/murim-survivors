@@ -197,6 +197,35 @@ function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
     s.tweens.add({ targets: o.setScale(0.35), scale: 1.25, duration: ms, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
   }
 }
+/** 혈해멸절도 1타: 혈살도법 도파를 얇고 날카롭게 진화시킨 제자리 3겹 참격 + 잔상 + 도트 */
+function bloodWaveSlash(s: Battle, x: number, y: number, rot: number, tall: number, flipY: boolean, ms: number) {
+  const c = Math.cos(rot), v = Math.sin(rot);
+  const make = (w: number, h: number, tint: number, alpha: number, depth: number) => {
+    const o = take(s, 'ghost', () => s.add.image(x, y, 'vfx_slash'), x, y);
+    o?.setDisplaySize(tall * w, tall * h).setRotation(rot).setFlipY(flipY).setTint(tint).setTintMode(Phaser.TintModes.FILL).setAlpha(alpha).setDepth(depth);
+    return o;
+  };
+  // 흑혈 외곽 → 진홍 본체 → 백열연홍 칼날
+  for (const [w, h, tint, alpha, depth] of [[0.52, 1.06, 0x220208, 0.85, 6.55], [0.44, 0.96, 0xc80e26, 0.96, 6.56], [0.28, 0.84, 0xffb8ae, 0.95, 6.57]]) {
+    const o = make(w, h, tint, alpha, depth);
+    if (!o) continue;
+    const sx = o.scaleX, sy = o.scaleY, grow = ms * 0.4;
+    o.setScale(sx * 0.75, sy * 0.75);
+    // 탄성 팽창·미세 전진 → 가로로 얇아지며 소멸
+    s.tweens.chain({ targets: o, tweens: [
+      { scaleX: sx, scaleY: sy, x: x + c * 10, y: y + v * 10, duration: grow, ease: 'Back.easeOut' },
+      { scaleX: sx * 0.2, alpha: 0, duration: ms - grow, ease: 'Quad.easeIn' },
+    ], onComplete: () => o.destroy() });
+  }
+  // 짧은 검붉은 잔상 1겹
+  const after = make(0.44, 0.96, 0x6b0816, 0.32, 6.54);
+  if (after) s.tweens.add({ targets: after, alpha: 0, delay: 30, duration: 90, onComplete: () => after.destroy() });
+  // 참격 호를 따라 흩어지는 혈마 도트
+  for (let i = 0; i < 7; i++) {
+    const t = -1.2 + i * 0.4, lx = Math.cos(t) * tall * 0.22, ly = Math.sin(t) * tall * 0.48;
+    px(s, x + lx * c - ly * v, y + lx * v + ly * c, [0x6b0816, 0xc80e26, 0x220208][i % 3], c * Phaser.Math.Between(6, 18) + Phaser.Math.Between(-8, 8), v * Phaser.Math.Between(6, 18) + Phaser.Math.Between(-8, 8), 220, 2 + i % 2)?.setDepth(6.6);
+  }
+}
 /** 혈해멸절도: 기점 고속 3연참 → 직선 혈선 + 난폭 사선 연참 → 직선 연쇄 혈구 폭발(70%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number, level: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
@@ -217,18 +246,17 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
   };
   const slashed = new Set<Sprite>();
-  // 슥-삭-삭: [시각, 전방 오프셋, 폭(네이티브 64px 기준 0.75~1.12배), 상하 반전, 각도 보정, 재생 ms, 피해 계수]
-  const reapArea = Math.min(s.stats.area, 1.2);
+  // 슥-삭-삭: [시각, 전방 거리, 세로 높이, 상하 반전, 각도 보정, 지속 ms, 피해 계수]
+  const kArea = Math.min(s.stats.area, 1.2);
   const reaps: [number, number, number, boolean, number, number, number][] = [
-    [0, 18, 48, false, 0.58, 125, 0.32],
-    [0.06, 22, 54, true, -0.58, 125, 0.32],
-    [0.12, 28, 60, false, 0, 145, 0.36],
+    [0, 20, 74, false, 0.46, 145, 0.32],
+    [0.065, 25, 82, true, -0.46, 145, 0.32],
+    [0.13, 34, 96, false, 0, 175, 0.36],
   ];
-  reaps.forEach(([at, off, w, flipY, tilt, ms, mul], n) => s.later(at, () => {
-    const vx = x + c * off, vy = y + v * off - 4, last = n === reaps.length - 1;
-    pfx(s, 'blood_reap', vx, vy, { w: w * reapArea, rot: a + tilt, ms, depth: 6.55, alpha: 0.94 })?.setFlipY(flipY);
+  reaps.forEach(([at, off, tall, flipY, tilt, ms, mul], n) => s.later(at, () => {
+    const vx = x + c * off, vy = y + v * off - 2, last = n === reaps.length - 1;
+    bloodWaveSlash(s, vx, vy, a + tilt, tall * kArea, flipY, ms);
     sfx('blood_slash');
-    for (let j = 0; j < 4; j++) px(s, vx, vy, j % 2 ? 0xff6870 : 0x8f0a1c, Phaser.Math.Between(-26, 26), Phaser.Math.Between(-22, 12), 200, 2);
     // 1~2타 흔들림은 다음 타 전에 끝나야 다음 흔들림이 적용됨
     s.cameras.main.shake(last ? 70 : 45, last ? 0.004 : 0.0022);
     for (const f of foes(s)) {
@@ -434,9 +462,9 @@ function skyKick(s: Battle, m: Merge, o: Owned, dt: number) {
   };
   const air = s.air > 0, dash = s.dashT > 0;
   k.wait -= dt;
-  if (air && (k.spin -= dt) <= 0) { k.spin = 0.2; kick(68, st.damage * 0.5, 0x4fe0d0); }
-  if (!air && k.air) { k.spin = 0; sfx('wind_land'); for (let i = 0; i < st.count; i++) s.later(i * 0.15, () => { if (!i) landSweep(s, h.x, h.y + HERO_FOOT, 105 * st.area * s.stats.area); kick(105, st.damage * (i ? 0.55 : 1), 0x4fe0d0); }); onCast(s); relicCast(s); }
-  if (!dash && k.dash && k.wait <= 0) { k.wait = 1.2 * cooldownOf(s, m.id) / m.cooldown!; kick(68, st.damage * 0.9, 0x4fe0d0); }
+  if (air && (k.spin -= dt) <= 0) { k.spin = 0.2; kick(58, st.damage * 0.5, 0x4fe0d0); }
+  if (!air && k.air) { k.spin = 0; sfx('wind_land'); for (let i = 0; i < st.count; i++) s.later(i * 0.15, () => { if (!i) landSweep(s, h.x, h.y + HERO_FOOT, 90 * st.area * s.stats.area); kick(90, st.damage * (i ? 0.55 : 1), 0x4fe0d0); }); onCast(s); relicCast(s); }
+  if (!dash && k.dash && k.wait <= 0) { k.wait = 1.2 * cooldownOf(s, m.id) / m.cooldown!; kick(58, st.damage * 0.9, 0x4fe0d0); }
   k.air = air; k.dash = dash;
 }
 /** spin-slash 시트의 고리를 바닥 원근(GROUND_SQUASH)의 반지름 r 타원으로 맞춰 재생 */
@@ -733,7 +761,10 @@ const around = (s: Battle, x: number, y: number, r: number, dmg: number, src: st
 type Merge = typeof MERGES[number];
 
 function castMerge(s: Battle, m: Merge, o: Owned): boolean {
-  const h = s.hero, st = mergeStats(m, o, s.mastery[m.id].hits), dmg = st.damage, id = m.id, R = (m.radius ?? 0) * st.area, range = m.range! * st.area;
+  const h = s.hero, st = mergeStats(m, o, s.mastery[m.id].hits), dmg = st.damage, id = m.id, R = (m.radius ?? 0) * st.area;
+  // 타겟 지정 사거리 상한(화면 밖 조준 차단). 예외 4종은 상한 없음
+  const capped = !['vajra_palm', 'merge_36_swords', 'blood_sea', 'merge_taiji_sword'].includes(id);
+  const targetRange = capped ? Math.min(m.range! * st.area, m.range! * 1.22, id === 'ice_dragon' ? 295 : 225) : m.range! * st.area;
   if (id === 'samjae_array' || id === 'meteor_flash' || id === 'sky_kick') return false; // 상시 공전검 / 대시 진화
   // 버프 무공은 적이 없어도 쿨이 돌면 즉시 발동 (Lv.10 상시 유지)
   if (id === 'cheonsal_aura' || id === 'eight_gates') {
@@ -749,25 +780,25 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
     else { gather(s, r, 0.18); s.later(0.18, () => blast(s.hero.x, s.hero.y + HERO_FOOT)); }
     return true;
   }
-  const manual = s.controls.manual, target = nearest(s, range);
+  const manual = s.controls.manual, target = nearest(s, capped ? targetRange / s.stats.area : targetRange);
   if (!target && !manual) return false;
   const dir = manual ? s.controls.aim.angle() : Math.atan2(bodyY(target!) - h.y, target!.x - h.x);
   if (id === 'venom_rain') {
-    needleRain(s, st.count, range * s.stats.area, R, dmg, venomRate(o.level));
+    needleRain(s, st.count, targetRange, R, dmg, venomRate(o.level));
   } else if (id === 'blood_sea') {
     s.swing(dir);
-    bloodSea(s, dir, dmg, range, st.count, o.level);
+    bloodSea(s, dir, dmg, targetRange, st.count, o.level);
   } else if (id === 'ice_dragon') {
     s.swing(dir); sfx('dragon_storm');
     // 가운데 빙룡은 빙주 11~14개, 추가 빙룡은 8개(객체 수 절약)
     const main = Math.min(14, 11 + Math.floor((o.level - 1) / 2));
-    for (let i = 0; i < st.count; i++) { const off = i - (st.count - 1) / 2; dragon(s, dir + off * 0.35, dmg, range, 68 * st.area, i === Math.floor((st.count - 1) / 2) ? main : 8); }
+    for (let i = 0; i < st.count; i++) { const off = i - (st.count - 1) / 2; dragon(s, dir + off * 0.35, dmg, targetRange, 58 * st.area, i === Math.floor((st.count - 1) / 2) ? main : 8); }
   } else if (id === 'thunder_cloud_sword') {
     const done = new Set<Sprite>();
     let x = h.x, y = h.y;
     for (let i = 0; i < st.count; i++) s.later(i * 0.12, () => {
       // 아직 맞지 않은 가까운 적 우선, 없으면(보스전) 가까운 적에게 다시 전이
-      const list = targets(s).filter(f => dist(x, y, f.x, f.y) <= (i ? m.jump! * st.area : range)).sort((a, b) => dist(x, y, a.x, a.y) - dist(x, y, b.x, b.y));
+      const list = targets(s).filter(f => dist(x, y, f.x, f.y) <= (i ? m.jump! * st.area : targetRange)).sort((a, b) => dist(x, y, a.x, a.y) - dist(x, y, b.x, b.y));
       const t = list.find(f => !done.has(f)) ?? list[0];
       if (!t) return;
       // 직전 대상 → 이번 대상을 잇는 연쇄 번개(시트의 번개 구간 약 175px, 아래쪽 바닥 표시는 잘라냄)
@@ -793,15 +824,15 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
   } else if (id === 'thunder_blade') {
     // 수동: 조준 방향 ±30° 안의 가장 가까운 적, 없으면 조준 지점의 지면
     const aimed = !manual ? target : foes(s)
-      .filter(f => !f.getData('prop') && dist(h.x, h.y, f.x, bodyY(f)) <= range * s.stats.area + 12 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - h.y, f.x - h.x) - dir)) <= Math.PI / 6)
+      .filter(f => !f.getData('prop') && dist(h.x, h.y, f.x, bodyY(f)) <= targetRange + 12 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - h.y, f.x - h.x) - dir)) <= Math.PI / 6)
       .sort((a, b) => dist(h.x, h.y, a.x, a.y) - dist(h.x, h.y, b.x, b.y))[0];
-    const d = range * s.stats.area * 0.8;
+    const d = targetRange * 0.8;
     const x = aimed ? aimed.x : h.x + Math.cos(dir) * d, y = aimed ? footY(aimed) : h.y + HERO_FOOT + Math.sin(dir) * d;
     thunderBlade(s, dmg, st.area * s.stats.area, st.count, dir, x, y, o.level);
   } else if (id === 'merge_36_swords') {
     sword36(s, dmg, st.area * s.stats.area, ([36, 39, 42, 44, 46, 48, 51, 54, 58, 62][o.level - 1] ?? 62) + s.mastery[id].hits * 6 + (o.extra ?? 0) * 2);
   } else if (id === 'flame_aura') {
-    const list = Phaser.Utils.Array.Shuffle(targets(s).filter(f => dist(h.x, h.y, f.x, bodyY(f)) <= range * s.stats.area + 12)).slice(0, st.count);
+    const list = Phaser.Utils.Array.Shuffle(targets(s).filter(f => dist(h.x, h.y, f.x, bodyY(f)) <= targetRange + 12)).slice(0, st.count);
     sfx('fire_blast');
     for (const t of list.length ? list : [target ?? h]) {
       const x = t.x, fy = t === h ? h.y + HERO_FOOT : footY(t as Sprite);
@@ -820,7 +851,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
 }
 
 /** 곤륜만검진 이기어검: 절반은 공전 호위, 절반까지는 곡선 비행으로 연쇄 관통 */
-const ROAM = { range: 225, gap: 75, reach: 22, speed: 430, turn: 7.5, back: 620, limit: 1.8, tint: 0xb8f4ff };
+const ROAM = { range: 190, gap: 75, reach: 22, speed: 430, turn: 7.5, back: 620, limit: 1.8, tint: 0xb8f4ff };
 interface Flight { x: number; y: number; a: number; t: number; fx: number; home: boolean; armed: boolean; way: Sprite[] }
 // 검 스프라이트·보유 객체가 키라서, 검 재배치·수련장 제거·씬 재시작 때 상태가 함께 버려짐
 const flights = new WeakMap<Sprite, Flight>(), sorties = new WeakMap<Owned, { next: number; from: number }>();

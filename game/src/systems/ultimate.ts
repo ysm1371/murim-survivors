@@ -460,13 +460,13 @@ const focusHits = (foes: number, targets: number) => foes >= targets ? targets :
 
 /** 이십사수매화검법: 흩날리는 매화(약광역) → 4가지 자세의 그림자 연참 → 일섬 관통 + 4연쇄 매화 폭발 */
 export function plum24Swords(s: Battle, dmg: number, scale: number, targetsCount: number) {
-  const x0 = s.hero.x, y0 = s.hero.y + HERO_FOOT, R = radiusOf('plum_24_swords') * scale;
+  const x0 = s.hero.x, y0 = s.hero.y + HERO_FOOT, R = Math.min(radiusOf('plum_24_swords') * scale, 235);
   sfx('swish');
   // 1차부터 피니시 끝까지 꽃비
   blossomFall(s, x0, y0, R, 120, 1.5);
   for (const f of insideFoot(s, x0, y0, R)) hit(s, f, dmg * 0.35, 'plum_24_swords');
 
-  const list = priorityTargets(s, 210 * scale, targetsCount);
+  const list = priorityTargets(s, Math.min(165 * scale, 215), targetsCount);
   // slot: 대상 순번, dup: 같은 대상의 몇 번째 중복 타격인지. 중복분은 좌표를 살짝 어긋나게
   const marks = Array.from({ length: list.length ? focusHits(list.length, targetsCount) : 0 }, (_, i) => {
     const slot = i % list.length, dup = Math.floor(i / list.length), f = list[slot];
@@ -529,15 +529,15 @@ export function plum24Swords(s: Battle, dmg: number, scale: number, targetsCount
     shade(m.x - c * half, m.y - sn * half, m.x + c * half, m.y + sn * half, 80);
     cleaveLine(s, m.x, m.y, a, half * 3.5, [[7, 0x9a0c3c, 0.95], [3, 0xff5c98, 1], [1.2, 0xffffff, 1]], { hold: 80 });
     // [계수, 개화 폭, 판정 반경, 꽃잎, x, y] 합계 2.45
-    [[0.5, 96, 48, 14, -18, 0], [0.5, 104, 52, 16, 20, -16], [0.6, 122, 58, 18, -8, 12], [0.85, 176, 68, 30, 0, -4]]
+    [[0.5, 96, 34, 14, -18, 0], [0.5, 104, 38, 16, 20, -16], [0.6, 122, 42, 18, -8, 12], [0.85, 176, 48, 30, 0, -4]]
       .forEach(([mult, w, r, count, ox, oy], n) => s.later(0.09 + n * 0.065, () => {
         track(m);
-        const fy = m.y + HERO_FOOT, B = r * scale, x = m.x + ox * scale;
+        const fy = m.y + HERO_FOOT, B = Math.min(r * scale, r * 1.35), x = m.x + ox * scale, show = Math.min(scale, 1.35);
         sfx(n === 3 ? 'crit' : n % 2 ? 'hit' : 'break');
         s.cameras.main.shake(n === 3 ? 90 : 45, n === 3 ? 0.004 : 0.0018);
         // 막타는 덩어리 시트 대신 속 빈 매화 한 송이만 개화
-        if (n === 3) qiBlossom(s, x, m.y + oy * scale, scale);
-        else pfx(s, 'plum_burst', x, m.y + oy * scale, { w: w * scale, ms: 460, ...veil(s, x, fy, depthAt(fy) + 0.02 + n * 0.001) });
+        if (n === 3) qiBlossom(s, x, m.y + oy * scale, show);
+        else pfx(s, 'plum_burst', x, m.y + oy * scale, { w: w * show, ms: 460, ...veil(s, x, fy, depthAt(fy) + 0.02 + n * 0.001) });
         petals(s, x, m.y, m.dup >= 3 ? Math.ceil(count / 3) : count, B * 1.7, PETALS, 560);
         for (const f of insideFoot(s, m.x, fy, B)) hit(s, f, dmg * mult * targetOf('plum_24_swords'), 'plum_24_swords');
       }));
@@ -596,7 +596,7 @@ function emperorField(s: Battle, x0: number, y0: number, R: number, dmg: number,
   const SLASH = 0.45, GAP = 0.068;
   const targetsNow = () => {
     const inside = new Set(insideFoot(s, x0, y0, R));
-    return priorityTargets(s, 205 * scale, 64).filter(f => inside.has(f)).slice(0, slashCount);
+    return priorityTargets(s, Math.min(170 * scale, 225), 64).filter(f => inside.has(f)).slice(0, slashCount);
   };
   // 전개 시점의 적 수로 일섬 횟수를 확정
   const slashes = focusHits(targetsNow().length, slashCount), end = Math.min(1.45, SLASH + slashes * GAP + 0.25);
@@ -736,7 +736,7 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
   const rank = Phaser.Math.Clamp((level - 1) / 9, 0, 1), areaAt = (l: number) => LEVELS.fusion.area[Math.min(LEVELS.fusion.area.length, Math.max(1, l)) - 1];
   const R = radiusOf('bagua_array') * scale * Phaser.Math.Linear(0.63, 1, rank) * areaAt(10) / areaAt(level), h = s.hero, OPEN = 0.26, d = (f: Sprite) => dist(h.x, h.y, f.x, bodyY(f));
   // 자동: 사거리 안 가장 가까운 적 발밑, 없거나 수동이면 주인공 발밑
-  const t = s.controls.manual ? undefined : live(s).filter(f => d(f) <= 160 * scale).sort((a, b) => d(a) - d(b))[0];
+  const t = s.controls.manual ? undefined : live(s).filter(f => d(f) <= Math.min(140 * scale, 195)).sort((a, b) => d(a) - d(b))[0];
   const x0 = t ? t.x : h.x, y0 = t ? footY(t) : h.y + HERO_FOOT, LIFE = 2;
   const seal = groundMark(s, 'vfx_bagua_seal', x0, y0, R * 2, 0.85, LIFE * 1000, 1.8);
   if (seal) s.tweens.add({ targets: seal.setScale(0), scaleX: 1, scaleY: GROUND_SQUASH, duration: OPEN * 1000, ease: 'Quad.easeOut',
@@ -945,7 +945,7 @@ export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: numbe
     });
     // 낙뢰가 끝난 뒤에 밀어내야 연쇄 타격이 빗나가지 않음
     s.later(0.13 + bolts * 0.045, () => {
-      for (const f of insideFoot(s, p.x, p.y, R * 1.3)) { const a = Math.atan2(footY(f) - p.y, f.x - p.x); knock(f, Math.cos(a), Math.sin(a), 0.3, 520); }
+      for (const f of insideFoot(s, p.x, p.y, R)) { const a = Math.atan2(footY(f) - p.y, f.x - p.x); knock(f, Math.cos(a), Math.sin(a), 0.14, 210); }
     });
   });
 }
