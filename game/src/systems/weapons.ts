@@ -197,13 +197,11 @@ function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
     s.tweens.add({ targets: o.setScale(0.35), scale: 1.25, duration: ms, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
   }
 }
-/** 혈해멸절도: 기점 X자 혈참 → 직선 혈선 + 난폭 사선 연참 → 직선 연쇄 혈구 폭발(70%) */
+/** 혈해멸절도: 기점 고속 3연참 → 직선 혈선 + 난폭 사선 연참 → 직선 연쇄 혈구 폭발(70%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number, level: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
-  // X자 혈참 판정은 근~중거리만
+  // 기점 3연참 판정은 근~중거리만
   const slashR = Math.min(R * 0.48, 195);
-  // X 교차 중심: 캐릭터 바로 앞 상체 높이
-  const vx = x + c * 36, vy = y + v * 36 - 2;
   // 시전당 회복: 첫 적중 1.5%(내부 쿨 2초) + 같은 시전 5명 이상 적중 시 0.5%
   const hitFoes = new Set<Sprite>();
   let baseHealed = false, bonusHealed = false;
@@ -219,17 +217,24 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
   };
   const slashed = new Set<Sprite>();
-  // 단일 X시트 1회. 좌측 조준은 상하 반전(시트 원점 y=0.5라 교차점은 그대로)
-  pfx(s, 'blood_x', vx, vy, { w: 132 * s.stats.area, rot: a, ms: 260, depth: 6.55 })?.setFlipY(Math.cos(a) < 0);
-  [0, 0.075].forEach(at => s.later(at, () => {
+  // 슥-삭-삭: [시각, 전방 오프셋, 폭, 상하 반전, 각도 보정, 재생 ms, 피해 계수]
+  const reaps: [number, number, number, boolean, number, number, number][] = [
+    [0, 22, 118, false, 0.22, 185, 0.32],
+    [0.065, 26, 128, true, -0.22, 185, 0.32],
+    [0.13, 36, 146, false, 0.14, 215, 0.36],
+  ];
+  reaps.forEach(([at, off, w, flipY, tilt, ms, mul], n) => s.later(at, () => {
+    const vx = x + c * off, vy = y + v * off - 4, last = n === reaps.length - 1;
+    pfx(s, 'blood_reap', vx, vy, { w: w * s.stats.area, rot: a + tilt, ms, depth: 6.55, alpha: 0.94 })?.setFlipY(flipY);
     sfx('blood_slash');
     for (let j = 0; j < 4; j++) px(s, vx, vy, j % 2 ? 0xff6870 : 0x8f0a1c, Phaser.Math.Between(-26, 26), Phaser.Math.Between(-22, 12), 200, 2);
-    s.cameras.main.shake(80, 0.004);
+    // 1~2타 흔들림은 다음 타 전에 끝나야 다음 흔들림이 적용됨
+    s.cameras.main.shake(last ? 75 : 55, last ? 0.0045 : 0.0025);
     for (const f of foes(s)) {
       const d = dist(x, y, f.x, bodyY(f));
-      if (d > slashR + 12 || (d > 40 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - y, f.x - x) - a)) > Math.PI * 0.13)) continue;
-      // 쌍참 두 획을 합쳐 100%
-      slashed.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
+      if (d > slashR + 12 || (d > 46 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - y, f.x - x) - a)) > Math.PI * 0.13)) continue;
+      // 세 타를 합쳐 100%
+      slashed.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * mul, 'blood_sea');
     }
   }));
   const fy = y + HERO_FOOT, hurt = new Set<Sprite>();
