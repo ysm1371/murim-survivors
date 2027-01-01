@@ -221,6 +221,7 @@
  },
  {
   "id": "plum_24_swords",
+  "targetMult": 1.4,
   "sect": "화산파",
   "category": "광역",
   "name": "이십사수매화검법",
@@ -242,6 +243,7 @@
  },
  {
   "id": "emperor_sword",
+  "targetMult": 1.4,
   "sect": "남궁세가",
   "category": "궁극기",
   "name": "제왕검형",
@@ -293,7 +295,7 @@
    "five_tiger_blade",
    "ganggi_mind"
   ],
-  "desc": "0.25초 기 모으기 → 전방 단발 강타 → 연쇄 낙뢰 폭발·지면 파쇄·강한 넉백",
+  "desc": "0.22초 기 응축 → 전방 단발 강타 → 연쇄 낙뢰 폭발·지면 파쇄·강한 넉백",
   "slam": [0.8, 1.1, 1.45],
   "damage": 58,
   "cooldown": 2.6,

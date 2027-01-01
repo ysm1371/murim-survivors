@@ -101,25 +101,17 @@ function needleRain(s: Battle, n: number, field: number, splash: number, dmg: nu
     });
   }
 }
-/** 롤백 플래그: true면 기존 직선 몸통 띠·직선 서리 균열 */
-const USE_LEGACY_ICE_DRAGON_TRAIL: boolean = false;
 /** 만년빙룡창: 빙룡 돌진(직선 관통) → 바닥 서리 균열 → 좌·중·우 빙주 도미노 → 쇄빙 */
 function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spikes: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), ex = x + c * len, ey = y + v * len;
   const head = s.add.image(x, y, 'vfx_ice_dragon').setRotation(a).setFlipY(c < 0).setDepth(7).setScale(w / 40);
   let step = 0;
-  const body = iceBody(s, head, a, x, y, w);
   iceTrail(s, x, y + HERO_FOOT, c, v, len, w);
   s.tweens.add({ targets: head, x: ex, y: ey, duration: 340, ease: 'Quad.easeOut',
     onUpdate: () => {
-      body.move();
-      const wave = Math.sin(step * 1.1) * w * 0.24, bx = head.x - c * w * 0.55 - v * wave, by = head.y - v * w * 0.55 + c * wave;
+      const bx = head.x - c * w * 0.55, by = head.y - v * w * 0.55;
       if (step % 2 === 0) ghost(s, head, 0x8fd8ff, 0.45, 220);
-      // 몸통 파동: 물결치며 남는 냉기 덩어리
-      if (USE_LEGACY_ICE_DRAGON_TRAIL) {
-        const body = take(s, 'ghost', () => s.add.ellipse(bx, by, w * 0.6, w * 0.42, step % 2 ? 0x6cc4f0 : 0xd8f6ff, 0.34).setRotation(a).setDepth(6.6));
-        if (body) s.tweens.add({ targets: body, scaleX: 1.5, scaleY: 0.25, alpha: 0, duration: 360, onComplete: () => body.destroy() });
-      } else frostWake(s, bx, by, w);
+      frostWake(s, bx, by, w);
       for (let j = 0; j < 3; j++) {
         const side = Phaser.Math.FloatBetween(-0.55, 0.55) * w;
         px(s, bx - v * side, by + c * side, [0xffffff, 0xbfeaff, 0x6cb8f0][j], -c * 16, -v * 16 + 8, 420, Phaser.Math.Between(3, 5))?.setAngle(45);
@@ -128,7 +120,6 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
     },
     onComplete: () => {
       s.tweens.add({ targets: head, alpha: 0, duration: 180, onComplete: () => head.destroy() });
-      s.tweens.add({ targets: body.parts, alpha: 0, delay: 80, duration: 220, onComplete: () => body.parts.forEach(p => p.destroy()) });
     } });
   for (const f of foes(s)) {
     const dx = f.x - x, dy = bodyY(f) - y, along = dx * c + dy * v;
@@ -141,8 +132,6 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
     const qx = x + c * along - v * side, qy = fy + v * along + c * side;
     s.later(0.05 + i * 0.015, () => frostPatch(s, qx, qy, w * 0.3));
     s.later(0.28 + i * 0.035, () => {
-      // 시트에서 키 큰 빙주 구간만 잘라 한 군락으로 씀(가로로 긴 벽처럼 뭉치지 않게)
-      burst(s, 'ice-spikes', qx, qy, { scale: k * 0.98, ms: 760, speed: 1.8, from: 3, depth: depthAt(qy) })?.setOrigin(195 / 264, 0.92).setCrop(140, 0, 110, 112);
       scatter(s, qx, qy, [0xbfeaff, 0xffffff], 3, w * 0.4);
       for (const f of areaFoot(s, qx, qy, w * 0.45 / s.stats.area)) if (!frozen.has(f)) { frozen.add(f); f.setData({ freeze: 1.3, chill: 2.8 }); }
     });
@@ -150,67 +139,26 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
       if (i % 3 === 0 || i === spikes - 1) {
         sfx('ice_shatter');
         burst(s, 'ice-shatter', qx, qy, { scale: w / 120, from: 9, speed: 1.8, ms: 560, depth: depthAt(qy) + 0.02 });
-        burst(s, 'frost-nova', qx, qy, { scale: w / 170, from: 6, speed: 2.2, ms: 520, depth: depthAt(qy) + 0.01 });
       }
       for (const f of areaFoot(s, qx, qy, w * 0.5 / s.stats.area)) if (!broken.has(f)) { broken.add(f); f.setData({ freeze: 1.3, chill: 2.8 }); hit(s, f, dmg * 0.7, 'ice_dragon'); }
     });
   }
 }
-/** S자로 꿈틀대는 빙룡 몸통 10마디 + 갈기 + 가늘어지는 꼬리 */
-function iceBody(s: Battle, head: Phaser.GameObjects.Image, a: number, x0: number, y0: number, w: number) {
-  const N = 10, c = Math.cos(a), v = Math.sin(a), gap = w * 0.3;
-  const parts = Array.from({ length: N }, (_, i) => {
-    const r = w * (0.27 - 0.018 * i), g = s.add.graphics().setDepth(6.95 - i * 0.01).setVisible(false);
-    // 갈기(등지느러미) → 몸통 → 배 비늘. 로컬 +x가 머리 방향
-    g.fillStyle(0xe4f8ff, 0.95).fillTriangle(r * 0.5, -r * 0.6, -r * 1.3, -r * 1.5, -r * 0.4, -r * 0.5).fillTriangle(r * 0.5, r * 0.6, -r * 1.3, r * 1.5, -r * 0.4, r * 0.5);
-    g.fillStyle(0x24598f, 1).fillEllipse(0, 0, r * 2.5, r * 2).fillStyle(0x6cb8f0, 1).fillEllipse(r * 0.15, 0, r * 2, r * 1.45).fillStyle(0xbfeaff, 1).fillEllipse(r * 0.3, 0, r * 1.1, r * 0.7);
-    if (i === N - 1) g.fillStyle(0x6cb8f0, 0.95).fillTriangle(0, 0, -r * 4.5, -r * 2, -r * 2.5, 0).fillTriangle(0, 0, -r * 4.5, r * 2, -r * 2.5, 0);
-    return g;
-  });
-  let tick = 0;
-  const move = () => {
-    const gone = (head.x - x0) * c + (head.y - y0) * v;
-    tick++;
-    parts.forEach((g, i) => {
-      const d = gone - gap * (i + 1.2);
-      if (d < 0) return;
-      const at = (q: number) => Math.sin(q / (w * 0.62)) * w * 0.28 * Math.min(1, 0.35 + i * 0.16);
-      const off = at(d), slope = at(d + 6) - off;
-      g.setVisible(true).setPosition(x0 + c * d - v * off, y0 + v * d + c * off).setRotation(a + Math.atan2(slope, 6));
-      if ((tick + i) % 5 === 0) px(s, g.x, g.y, i % 2 ? 0xffffff : 0xbfeaff, -c * 14, 10, 300, 3)?.setAngle(45);
-    });
-  };
-  return { parts, move };
-}
-/** 지나간 경로를 42px 간격으로 따라 솟아올라 터지는 빙정 가시 (연출 전용) */
+/** 지나간 경로를 46px 간격, 0.04초 시차로 꿰뚫고 솟아 부서지는 뾰족 얼음 스파이크 (연출 전용) */
 function iceTrail(s: Battle, x: number, fy: number, c: number, v: number, len: number, w: number) {
-  const STEP = 42, k = w / 68;
+  const STEP = 46, k = w / 68;
   for (let n = 1; n * STEP <= len; n++) {
     const d = n * STEP, qx = x + c * d, qy = fy + v * d;
-    // 머리 트윈(0.34초, Quad.easeOut)이 지나간 시각 + 0.05초
-    s.later(0.34 * (1 - Math.sqrt(1 - d / len)) + 0.05, () => {
-      const g = take(s, 'ghost', () => s.add.graphics().setPosition(qx, qy).setDepth(depthAt(qy)));
-      if (!g) return;
-      for (const [dx, h, half] of [[-13, 26, 6], [13, 30, 6], [0, 48, 9]]) {
-        g.fillStyle(0x3f8fd0, 0.95).fillTriangle((dx - half) * k, 0, (dx + half) * k, 0, dx * 1.5 * k, -h * k)
-          .fillStyle(0xe4f8ff, 0.95).fillTriangle((dx - half * 0.4) * k, 0, (dx + half * 0.2) * k, 0, dx * 1.5 * k, -h * k);
-      }
-      g.setScale(1, 0);
-      s.tweens.add({ targets: g, scaleY: 1, duration: 90, ease: 'Back.easeOut' });
+    s.later(0.08 + n * 0.04, () => {
+      pfx(s, 'ice_spike', qx, qy, { w: 78 * k, ms: 620, flip: c < 0, depth: depthAt(qy), alpha: 1 });
       if (n % 3 === 1) sfx('ice_shatter');
-      s.later(0.24, () => {
-        for (let i = 0; i < 5; i++) shard(s, qx + Phaser.Math.Between(-18, 18) * k, qy - Phaser.Math.Between(6, 36) * k, Phaser.Math.Between(7, 13), 6.7, 320);
-        s.tweens.add({ targets: g, alpha: 0, scaleX: 1.35, duration: 140, onComplete: () => g.destroy() });
-      });
     });
   }
 }
-/** 빙룡 뒤에 흩어지는 서리 안개와 마름모 빙정 */
+/** 빙룡 뒤로 남는 서리 안개: 좁아지는 납작한 마름모 + 미세 빙정 (원형 도형 없음) */
 function frostWake(s: Battle, x: number, y: number, w: number) {
   const R = Phaser.Math.FloatBetween;
-  const mist = take(s, 'ghost', () => s.add.circle(x + R(-0.2, 0.2) * w, y + R(-0.2, 0.2) * w, w * R(0.12, 0.2), 0xd8f6ff, 0.22).setDepth(6.55));
-  if (mist) s.tweens.add({ targets: mist, scale: 1.7, alpha: 0, duration: 340, onComplete: () => mist.destroy() });
-  for (let i = 0; i < 2; i++) shard(s, x + R(-0.45, 0.45) * w, y + R(-0.45, 0.45) * w, R(5, 11), 6.6, 380);
+  for (let i = 0; i < 2; i++) shard(s, x + R(-0.3, 0.3) * w, y + R(-0.3, 0.3) * w, R(4, 9), 6.6, 320);
 }
 /** 빙정 파편 하나: 길쭉한 마름모 */
 function shard(s: Battle, x: number, y: number, len: number, depth: number, ms: number) {
@@ -222,34 +170,21 @@ function shard(s: Battle, x: number, y: number, len: number, depth: number, ms: 
 }
 /** 빙주 아래에 먼저 깔리는 납작한 청백 서리 균열 */
 function frostPatch(s: Battle, x: number, y: number, r: number) {
-  if (!USE_LEGACY_ICE_DRAGON_TRAIL) {
-    for (let i = 0; i < 7; i++) {
-      const a = Math.random() * Math.PI * 2, d = r * Math.sqrt(Math.random()) * 1.2;
-      shard(s, x + Math.cos(a) * d, y + Math.sin(a) * d * GROUND_SQUASH, Phaser.Math.Between(6, 13), DEPTH_GROUND_FX, 1600);
-    }
-    return;
+  for (let i = 0; i < 7; i++) {
+    const a = Math.random() * Math.PI * 2, d = r * Math.sqrt(Math.random()) * 1.2;
+    shard(s, x + Math.cos(a) * d, y + Math.sin(a) * d * GROUND_SQUASH, Phaser.Math.Between(6, 13), DEPTH_GROUND_FX, 1600);
   }
-  const g = take(s, 'ghost', () => s.add.graphics().setPosition(x, y).setDepth(DEPTH_GROUND_FX));
-  if (!g) return;
-  g.fillStyle(0x6cb8e8, 0.3).fillEllipse(0, 0, r * 2.2, r * 2.2 * GROUND_SQUASH).fillStyle(0xe4f8ff, 0.3).fillEllipse(0, 0, r * 1.2, r * 1.2 * GROUND_SQUASH);
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3 + Math.random() * 0.5, m = a + Phaser.Math.FloatBetween(-0.35, 0.35);
-    g.lineStyle(1.5, 0xf4fdff, 0.95).beginPath();
-    g.moveTo(0, 0); g.lineTo(Math.cos(m) * r * 0.7, Math.sin(m) * r * 0.7 * GROUND_SQUASH); g.lineTo(Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3 * GROUND_SQUASH);
-    g.strokePath();
-  }
-  s.tweens.add({ targets: g, alpha: 0, delay: 1300, duration: 400, onComplete: () => g.destroy() });
 }
 /** 혈해멸절도 1단계: 화면 기준 대각선 한 획의 초대형 혈참 */
 function cleave(s: Battle, x: number, y: number, a: number, half: number, flip: boolean) {
   const g = s.add.graphics().setPosition(x - Math.cos(a) * half, y - Math.sin(a) * half).setRotation(a).setDepth(6.6);
   const lens = (width: number, color: number, alpha: number) => g.fillStyle(color, alpha).fillPoints([[0, 0], [half * 0.7, -width], [half * 1.35, -width * 0.8], [half * 2, 0], [half * 1.3, width * 0.45], [half * 0.7, width * 0.35]].map(([px, py]) => new Phaser.Math.Vector2(px, py)), true);
-  lens(16, 0x2a0208, 0.85); lens(10.4, 0xd81828, 0.95); lens(2.8, 0xffd0c8, 1);
+  lens(8.6, 0x2a0208, 0.9); lens(5.5, 0xd81828, 0.95); lens(1.5, 0xffd0c8, 1);
   g.setScale(0.1, 1);
   s.tweens.add({ targets: g, scaleX: 1, duration: 70, ease: 'Cubic.easeOut' });
   s.tweens.add({ targets: g, alpha: 0, scaleY: 0.2, delay: 120, duration: 170, onComplete: () => g.destroy() });
   for (const [tint, scale, depth] of [[0x5a0610, 2.1, 6.4], [0xd81828, 1.7, 6.5]]) {
-    burst(s, 'heavy-cleave', x, y, { scale: half / 100 * scale, rot: flip ? a - Math.PI : a, flip, tint, from: 5, speed: 2.4, ms: 340, depth })?.setOrigin(0.46, 0.62);
+    burst(s, 'heavy-cleave', x, y, { scale: half / 100 * scale, rot: flip ? a - Math.PI : a, flip, tint, from: 5, speed: 2.4, ms: 340, depth })?.setOrigin(0.46, 0.62).setScale(half / 100 * scale, half / 100 * scale * 0.54);
   }
   for (let i = 0; i < 12; i++) {
     const t = Phaser.Math.FloatBetween(-1, 1) * half;
@@ -321,10 +256,12 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (USE_LEGACY_BLOOD_SEA_TRAIL) return legacyTrail();
     // 시작이 굵고 끝으로 날카롭게 좁아지는 검붉은 검강
     const len = R - 16, mid = 16 + len / 2;
-    cleaveLine(s, x + c * mid, fy + v * mid, a, len, [[22, 0x1a0006, 0.85], [12, 0xb00c20, 0.95], [3, 0xff9088, 1]], { peak: 0.08, hold: 420, ms: 280, depth: DEPTH_GROUND_FX + 0.2 });
+    cleaveLine(s, x + c * mid, fy + v * mid, a, len, [[4, 0x1a0006, 0.95], [2.8, 0xc00c24, 1], [1.5, 0xffc0b0, 1]], { peak: 0.08, hold: 420, ms: 280, depth: DEPTH_GROUND_FX + 0.2 });
     for (let i = 0; i < 16; i++) {
       const d = 16 + len * i / 16, side = i % 2 ? 1 : -1;
-      px(s, x + c * d, fy + v * d, i % 3 ? 0xd81828 : 0xff8070, -v * side * Phaser.Math.Between(6, 18), c * side * Phaser.Math.Between(6, 18) - 8, 380, 2);
+      const n = Phaser.Math.Between(5, 12), tilt = a + side * 0.6;
+      const p = take(s, 'px', () => s.add.rectangle(x + c * d, fy + v * d, 8, 1, i % 3 ? 0xd81828 : 0xff8070).setRotation(tilt).setDepth(DEPTH_GROUND_FX + 0.3));
+      if (p) s.tweens.add({ targets: p, x: p.x + Math.cos(tilt) * n, y: p.y + Math.sin(tilt) * n, alpha: 0, scaleX: 0.3, duration: 240, onComplete: () => p.destroy() });
     }
   });
   for (let i = 0; i < blasts; i++) {

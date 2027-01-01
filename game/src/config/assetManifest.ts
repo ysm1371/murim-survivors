@@ -279,6 +279,8 @@ const LIST: [string, number, number][] = [
   ['vfx_plum_finish_qi', 128, 128],
   ['proj_ng_swordqi', 36, 36],
   ['proj_hs_swordqi', 36, 36],
+  // vfx-sharp-polish-08
+  ['pfx_ice_spike', 78, 63],
 ];
 // color는 파일 로딩 실패 시의 대체 도형 색
 export const ASSETS: Asset[] = LIST.map(([key, w, h]) => ({ key, path: `custom/${key}.png`, w, h, color: '#8a6d3b' }));
@@ -362,4 +364,5 @@ export const ANIMS: [string, string, number, number, number, number][] = [
   // vfx-sfx-final-06
   ['pfx_bagua_spike', 'pfx_bagua_spike', 0, 12, 18, 0],
   ['vfx_plum_finish_qi', 'vfx_plum_finish_qi', 0, 0, 1, 0],
+  ['pfx_ice_spike', 'pfx_ice_spike', 0, 10, 18, 0],
 ];
