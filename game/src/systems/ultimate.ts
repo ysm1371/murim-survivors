@@ -544,21 +544,22 @@ export function plum24Swords(s: Battle, dmg: number, scale: number, targetsCount
   }));
 }
 
-/** 면도날 일섬: 0.05초에 긋고, 얇은 공간 균열선만 0.18초간 수축 소멸 */
+/** 면도날 일섬: 0.05초에 긋고 0.095초까지 3중 검광 유지, 이어 백금 잔선이 0.2초간 수축 소멸 */
 function razor(s: Battle, x: number, y: number, rot: number, len: number) {
   const line = (g: Phaser.GameObjects.Graphics, w: number, color: number, alpha: number) => g.fillStyle(color, alpha)
     .fillPoints([[-len / 2, -0.25], [-len * 0.3, -w / 2], [len * 0.3, -w / 2], [len / 2, -0.25], [len / 2, 0.25], [len * 0.3, w / 2], [-len * 0.3, w / 2], [-len / 2, 0.25]].map(([a, b]) => new Phaser.Math.Vector2(a, b)), true);
   const edge = take(s, 'ult', () => s.add.graphics().setPosition(x, y).setRotation(rot).setDepth(7.34));
   if (edge) {
-    line(edge, 5, 0x3fa8ff, 0.9); line(edge, 1.5, 0xfff8dc, 1);
+    line(edge, 9.5, 0x2d8cff, 0.45); line(edge, 5.5, 0x66ccff, 0.95); line(edge, 2.6, 0xfff8dc, 1);
     edge.setScale(0.05, 1);
-    s.tweens.add({ targets: edge, scaleX: 1, duration: 50, onComplete: () => edge.destroy() });
+    s.tweens.add({ targets: edge, scaleX: 1, duration: 50 });
+    s.tweens.add({ targets: edge, alpha: 0.85, delay: 50, duration: 45, onComplete: () => edge.destroy() });
   }
-  s.later(0.05, () => {
+  s.later(0.085, () => {
     const g = take(s, 'ult', () => s.add.graphics().setPosition(x, y).setRotation(rot).setDepth(7.35));
     if (!g) return;
-    line(g, 1.5, 0xe8f8ff, 1);
-    s.tweens.add({ targets: g, scaleY: 0, alpha: 0.4, duration: 180, ease: 'Quad.easeIn', onComplete: () => g.destroy() });
+    line(g, 4.5, 0x8fdcff, 0.45); line(g, 2.5, 0xf4fbff, 1);
+    s.tweens.add({ targets: g, scaleY: 0, alpha: 0.4, duration: 200, ease: 'Quad.easeIn', onComplete: () => g.destroy() });
   });
 }
 
@@ -566,7 +567,8 @@ function razor(s: Battle, x: number, y: number, rot: number, len: number) {
 function sever(s: Battle, x: number, y: number, rot: number) {
   const g = take(s, 'ult', () => s.add.graphics().setPosition(x - 1.5, y + 1.5).setRotation(rot).setDepth(7.42));
   if (!g) return;
-  g.lineStyle(1.5, 0xfff4cc, 1).lineBetween(-27, 0, 27, 0);
+  g.lineStyle(3.5, 0x55bfff, 0.6).lineBetween(-34, 0, 34, 0)
+    .lineStyle(2.2, 0xfff4cc, 1).lineBetween(-34, 0, 34, 0);
   s.tweens.add({ targets: g, x: x + 1.5, y: y - 1.5, duration: 20, yoyo: true, repeat: 1 });
   s.tweens.add({ targets: g, scaleY: 0, scaleX: 0.6, alpha: 0, delay: 160, duration: 80, onComplete: () => g.destroy() });
   const c = Math.cos(rot), v = Math.sin(rot);
@@ -802,50 +804,76 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
       }
     });
   }
-  // 복합 발동: 토네이도 → 낙뢰 → 어스스파이크를 번갈아 터뜨림. 짝수 번째는 진 안의 적, 홀수 번째는 8방위 지점
-  const ORDER = [0, 4, 2, 6, 1, 5, 3, 7];
-  // 돌풍 횟수 유지, 낙뢰 1.8배 · 어스스파이크 1.9배(직전 1.6배 편성 대비). 종류별 총 피해는 약 +25%로 제한
+  // 휘몰아치는 3연속 폭격: 1파 외곽 8방위 시계 방향 → 2파 안쪽·밀집 지점 → 3파 중심·적 마무리
+  // 발동 횟수는 직전 편성의 +40%. share가 횟수에 반비례하므로 종류별 총 피해는 그대로
   const base = [0, 1, 2].map(k => Array.from({ length: blasts }, (_, i) => i % 3).filter(v => v === k).length);
-  const count = base.map((c, k) => k ? Math.round(Math.round(c * 1.6) * (k === 1 ? 1.8 : 1.9)) : c);
+  const count = base.map((c, k) => Math.round((k ? Math.round(Math.round(c * 1.6) * (k === 1 ? 1.8 : 1.9)) : c) * 1.4));
   const share = base.map((c, k) => count[k] ? c * (k ? 1.25 : 1) / count[k] : 1);
-  const left = [...count], queue: number[] = [];
-  while (left.some(c => c > 0)) for (let k = 0; k < 3; k++) if (left[k] > 0) { left[k]--; queue.push(k); }
-  const used = [0, 0, 0], step = (LIFE - OPEN - 0.2) / queue.length;
-  queue.forEach((kind, i) => {
-    const n2 = used[kind]++;
-    // 어스스파이크는 2곳씩 동시에 솟구침
-    const at = OPEN + (kind === 2 ? Math.floor(n2 / 2) * 2 * step * queue.length / count[2] : i * step);
-    s.later(at, () => {
-    // 짝수 번째는 진 안의 적(정예·보스 우선), 홀수 번째는 8방위 구역을 차례로 훑음
-    const marks = n2 % 2 ? [] : insideFoot(s, x0, y0, R).filter(f => !f.getData('prop'))
-      .sort((a, b) => Number(b === s.boss || !!b.getData('elite')) - Number(a === s.boss || !!a.getData('elite')));
-    const m = marks.length ? marks[(n2 >> 1) % marks.length] : undefined;
-    const a = (ORDER[((n2 >> 1) + kind * 3) % 8] + Phaser.Math.FloatBetween(-0.4, 0.4)) * Math.PI / 4;
-    const d2 = R * Phaser.Math.FloatBetween(0.22, 0.94), r = 108 * scale;
-    const x = m ? m.x : x0 + Math.cos(a) * d2, y = m ? footY(m) : y0 + Math.sin(a) * d2 * GROUND_SQUASH;
-    const size = Math.min(1.25, scale);
+  // 세 종류(0 돌풍 · 1 낙뢰 · 2 바위)를 비율대로 고르게 섞음
+  const total = count[0] + count[1] + count[2], used = [0, 0, 0], queue: number[] = [];
+  for (let i = 0; i < total; i++) {
+    const lag = (k: number) => used[k] < count[k] ? count[k] * (i + 1) / total - used[k] : -Infinity;
+    const k = [2, 1, 0].reduce((best, v) => lag(v) > lag(best) ? v : best);
+    used[k]++; queue.push(k);
+  }
+  const first = Math.min(8, total), last = Math.min(total - first, Math.max(3, Math.round((total - first) * 0.42))), mid = total - first - last;
+  /** 진 안의 적: 정예·보스 우선, 그다음 주변에 적이 많이 몰린 순 */
+  const packed = () => {
+    const list = insideFoot(s, x0, y0, R).filter(f => !f.getData('prop'));
+    const crowd = new Map(list.map(f => [f, list.filter(g => Math.abs(g.x - f.x) < 60 && Math.abs(footY(g) - footY(f)) < 45).length]));
+    const boss = (f: Sprite) => Number(f === s.boss || !!f.getData('elite'));
+    return list.sort((a, b) => boss(b) - boss(a) || crowd.get(b)! - crowd.get(a)!);
+  };
+  const size = Math.min(1.25, scale), r = 108 * scale;
+  const shatter = (x: number, y: number) => pfx(s, 'hw_dirt', x, y, { w: Math.min(92, R * 0.42), ms: 420, alpha: 0.72, depth: DEPTH_GROUND_FX + 0.22 });
+  const blast = (kind: number, wave: number, j: number, x: number, y: number) => {
     /** 터지는 순간의 판정 */
     const strike = () => { for (const f of insideFoot(s, x, y, r)) hit(s, f, dmg * 0.95 * share[kind], 'bagua_array'); };
     if (kind === 0) {
-      pfx(s, i % 2 ? 'vortex_jade' : 'tornado_jade', x, y, { w: r, ms: 420, ...veil(s, x, y, depthAt(y), 0.85) });
+      pfx(s, wave === 1 ? 'tornado_jade' : 'vortex_jade', x, y, { w: r, ms: 420, ...veil(s, x, y, depthAt(y), 0.85) });
       scatter(s, x, y, [0x58e8b0, 0xffd966, 0xd8fff0], 8, r, 300);
       sfx('wind_kick'); s.cameras.main.shake(70, 0.0025);
       strike();
     } else if (kind === 1) {
       bolt(s, x, y, 0.4, 0.75, 'thunder', { boltTint: 0x70f4d0, ringTint: 0x58e8b0, sparkColor: 0xd8fff0 });
+      shatter(x, y);
       s.later(0.08, () => {
-        scatter(s, x, y - 8, [0xffd966, 0xfff0b8, 0x8ae8d8], 7, 50 * size, 260);
-        s.cameras.main.shake(70, 0.004);
+        scatter(s, x, y - 8, [0xffd966, 0xfff0b8, 0x8ae8d8], j % 2 ? 4 : 7, 50 * size, 260);
+        s.cameras.main.shake(70, 0.0028);
         strike();
       });
     } else {
       pfx(s, 'bagua_spike', x, y, { w: 112 * size, ms: 720, depth: depthAt(y) + 0.01, alpha: 1 });
+      shatter(x, y);
       s.later(0.11, () => {
-        debris(s, x, y, 8, 44 * size, [0x263446, 0x475c70, 0xd8c26a]);
-        sfx('break'); s.cameras.main.shake(90, 0.004);
+        debris(s, x, y, 5, 44 * size, [0x263446, 0x475c70, 0xd8c26a]);
+        sfx('break'); s.cameras.main.shake(90, 0.0028);
         strike();
       });
     }
+  };
+  /** 방위 각(위에서 시작해 시계 방향)과 거리 비율 → 바닥 좌표 */
+  const spot = (a: number, q: number) => ({ x: x0 + Math.cos(a) * R * q, y: y0 + Math.sin(a) * R * q * GROUND_SQUASH });
+  // 1파: 0.28초부터 0.044초 간격으로 외곽 8방위
+  queue.slice(0, first).forEach((kind, j) => s.later(0.28 + j * 0.044, () => {
+    const p = spot(-Math.PI / 2 + j * Math.PI / 4, 0.8);
+    blast(kind, 0, j, p.x, p.y);
+  }));
+  // 2파: 0.78초부터. 짝수는 적 밀집 지점, 홀수는 안쪽으로 감겨드는 나선
+  const step = Phaser.Math.Clamp(0.4 / Math.max(1, mid - 1), 0.038, 0.048);
+  queue.slice(first, first + mid).forEach((kind, j) => s.later(0.78 + j * step, () => {
+    const marks = j % 2 ? [] : packed(), m = marks[(j >> 1) % Math.max(1, marks.length)];
+    const p = m ? { x: m.x, y: footY(m) } : spot(j * Math.PI / 3, 0.55 - 0.35 * j / Math.max(1, mid));
+    blast(kind, 1, j, p.x, p.y);
+  }));
+  // 3파: 1.36초에 바위 동시 솟구침 → 집중 낙뢰 → 돌풍 마무리. 첫 타는 중심, 이후는 적 위치
+  const finale = queue.slice(first + mid).sort((a, b) => b - a), rocks = finale.filter(k => k === 2).length;
+  finale.forEach((kind, j) => {
+    const at = kind === 2 ? 1.36 : 1.44 + (j - rocks) * 0.042 + (kind === 0 ? 0.04 : 0);
+    s.later(at, () => {
+      const marks = j ? packed() : [], m = marks[(j - 1) % Math.max(1, marks.length)];
+      const p = m ? { x: m.x, y: footY(m) } : spot(j * 2.39996, j ? 0.3 : 0);
+      blast(kind, 2, j, p.x, p.y);
     });
   });
 }
@@ -873,6 +901,8 @@ export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: numbe
       onComplete: () => p.destroy() });
   });
 
+  s.later(0.02, () => pfx(s, 'hw_ripple', s.hero.x, s.hero.y + HERO_FOOT, { w: 120, ms: 360, alpha: 0.62, depth: DEPTH_GROUND_FX + 0.15 }));
+
   dadao(s, flip, CHARGE);
 
   // 2) 단발 일격
@@ -880,8 +910,7 @@ export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: numbe
     const p = { x: s.hero.x + dx, y: s.hero.y + HERO_FOOT + dy };
     s.swing(dir); sfx('hw_slam');
     s.stopT = Math.max(s.stopT, 0.07); s.cameras.main.shake(260, 0.014);
-    const flash = s.add.circle(p.x, p.y, 70, 0xfff0b8, 0.75).setDepth(7.3).setScale(0.4, 0.4 * GROUND_SQUASH);
-    s.tweens.add({ targets: flash, scaleX: 1.5, scaleY: 1.5 * GROUND_SQUASH, alpha: 0, duration: 130, onComplete: () => flash.destroy() });
+    pfx(s, 'hw_landing', s.hero.x, s.hero.y + HERO_FOOT, { w: 148, ms: 360, alpha: 0.82, depth: DEPTH_GROUND_FX + 0.25 });
     // 피해 범위 장판: 0.14초 확장 → 낙뢰가 끝나면 페이드아웃
     const disc = s.add.graphics().fillStyle(0xd89030, 0.10).fillCircle(0, 0, R)
       .lineStyle(2, 0xffd35a, 0.65).strokeCircle(0, 0, R).lineStyle(1, 0xfff0b8, 0.45).strokeCircle(0, 0, R - 5);
@@ -893,14 +922,9 @@ export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: numbe
     const EDGE = [[6, 0xb86a20, 0.75], [3, 0xffd35a, 0.95], [1.2, 0xffffff, 1]];
     cleaveLine(s, p.x, p.y, across, R * 1.9, EDGE, { hold: 80, depth: DEPTH_GROUND_FX + 0.45 });
     cleaveLine(s, p.x + Math.cos(dir) * R * 0.35, p.y + Math.sin(dir) * R * 0.35 * GROUND_SQUASH, ahead, R * 1.6, EDGE, { peak: 0.3, hold: 80, depth: DEPTH_GROUND_FX + 0.45 });
-    // 전방으로 갈라지는 도트 균열
-    for (let i = 0; i < 26; i++) {
-      const q = i / 25 * R * 1.15, off = (i % 2 ? 1 : -1) * (2 + i % 5);
-      const cx = Math.round(p.x + Math.cos(dir) * q - Math.sin(dir) * off), cy = Math.round(p.y + (Math.sin(dir) * q + Math.cos(dir) * off) * GROUND_SQUASH);
-      const c = take(s, 'px', () => s.add.rectangle(cx, cy, i % 3 ? 3 : 4, 3, i % 3 ? 0xffc830 : 0xfff0b8).setDepth(DEPTH_GROUND_FX + 0.5));
-      if (c) s.tweens.add({ targets: c, alpha: 0, delay: 260 + i * 6, duration: 220, onComplete: () => c.destroy() });
-    }
-    pfx(s, 'thunder_clap', p.x, p.y, { w: 226, ms: 360, ...veil(s, p.x, p.y, 7.15, 0.7) });
+    // 중심 착탄: 메테오 폭발 + 벽력 파열을 같은 순간에 겹침
+    pfx(s, 'hw_meteor', p.x, p.y, { w: Math.min(240, R * 1.45), ms: 520, ...veil(s, p.x, p.y, 7.12, 0.9) });
+    pfx(s, 'thunder_clap', p.x, p.y, { w: Math.min(226, R * 1.35), ms: 340, ...veil(s, p.x, p.y, 7.15, 0.68) });
     debris(s, p.x, p.y, 20, R);
     for (const f of insideFoot(s, p.x, p.y, R)) hit(s, f, dmg * mult, 'thunder_blade');
 
@@ -911,9 +935,8 @@ export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: numbe
       const k = 1 + (j % 3) * 0.1;
       s.cameras.main.shake(60, 0.006);
       bolt(s, bx, by, 0.4, 0.75, 'hw_bolt', { boltTint: 0xffd35a, ringTint: 0xffb830, sparkColor: 0xfff0b8, scale: k });
-      pfx(s, 'thunder_quake', bx, by, { w: Math.min(110, R * 0.68), ms: 520, flip: !!(j % 2), alpha: 0.75, depth: DEPTH_GROUND_FX + 0.25 });
-      scatter(s, bx, by - 8, [0xfff0b8, 0xffc830, 0xffffff], 7, 60, 260);
-      debris(s, bx, by, 5, R * 0.3);
+      pfx(s, 'hw_dirt', bx, by, { w: Math.min(115, R * 0.68), ms: 420, flip: !!(j % 2), alpha: 0.86, depth: DEPTH_GROUND_FX + 0.28 });
+      scatter(s, bx, by - 8, [0xfff0b8, 0xffc830, 0xffffff], 4, 60, 260);
       for (const f of insideFoot(s, bx, by, R * 0.48)) hit(s, f, dmg * 0.28, 'thunder_blade');
     });
     // 낙뢰가 끝난 뒤에 밀어내야 연쇄 타격이 빗나가지 않음

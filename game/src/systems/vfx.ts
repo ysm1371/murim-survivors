@@ -306,6 +306,10 @@ const PFX = {
   vortex_jade: [94, 0.532, 0.96],
   bagua_spike: [112, 0.5, 0.923],
   ice_spike: [78, 0.32, 0.84],
+  hw_ripple: [120, 0.5, 0.5],
+  hw_landing: [131, 0.504, 0.683],
+  hw_meteor: [219, 0.502, 0.852],
+  hw_dirt: [213, 0.526, 0.794],
 } satisfies Record<string, [number, number, number]>;
 export interface PfxOpt { w: number; ms?: number; h?: number; rot?: number; flip?: boolean; depth?: number; alpha?: number }
 /** pfx_* 시트를 표시 폭 w로 ms 동안 재생하고 제거. 반복 시트는 ms 동안 돌다가 흐려짐 */
@@ -336,6 +340,7 @@ export function cleaveLine(s: Battle, x: number, y: number, rot: number, len: nu
   g.setScale(0.25, 1);
   s.tweens.add({ targets: g, scaleX: 1, duration: 55, ease: 'Cubic.easeOut' });
   s.tweens.add({ targets: g, alpha: 0, scaleY: 0.2, delay: 55 + (o.hold ?? 50), duration: o.ms ?? 150, onComplete: () => g.destroy() });
+  return g;
 }
 
 /** 바닥에 깔리는 진 문양: 천천히 돌다가 ms 뒤 흐려지며 제거 */
