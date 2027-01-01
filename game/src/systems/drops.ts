@@ -50,9 +50,15 @@ export function drop(s: Battle, kind: Kind, x: number, y: number, v = 1) {
     const ring = s.add.ellipse(x, y, 30, 14).setStrokeStyle(2, 0xffd54a).setDepth(2.04);
     s.tweens.add({ targets: ring, scale: 1.4, alpha: 0.3, duration: 500, yoyo: true, repeat: -1 });
     s.tweens.add({ targets: o, alpha: 0.7, duration: 400, yoyo: true, repeat: -1 });
-    const follow = () => { if (o.active) ring.setPosition(o.x, o.y); else { s.events.off('update', follow); ring.destroy(); } };
+    const off = () => s.events.off('update', follow);
+    const follow = () => {
+      if (o.active) { ring.setPosition(o.x, o.y); return; }
+      off(); s.events.off('shutdown', off);
+      s.tweens.killTweensOf([ring, o]);
+      ring.destroy();
+    };
     s.events.on('update', follow);
-    s.events.once('shutdown', () => s.events.off('update', follow));
+    s.events.once('shutdown', off);
   }
   if (kind !== 'xp') {
     // (x, y)는 착지할 바닥. 짧은 포물선 두 번 뒤에는 그대로 누워 있음
@@ -104,6 +110,9 @@ export function collectAll(s: Battle) {
 
 /** 작은 십자 반짝임 */
 function glint(s: Battle, x: number, y: number) {
+  // 화면(+150px) 밖은 도형·트윈을 만들지 않음
+  const v = s.cameras.main.worldView;
+  if (v.width && (x < v.x - 150 || x > v.right + 150 || y < v.y - 150 || y > v.bottom + 150)) return;
   for (const [w, h] of [[5, 1], [1, 5]]) {
     const r = s.add.rectangle(x, y, w, h, 0xffffff).setDepth(2.1).setAlpha(0);
     s.tweens.add({ targets: r, alpha: 0.85, duration: 160, yoyo: true, onComplete: () => r.destroy() });

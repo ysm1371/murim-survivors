@@ -135,7 +135,15 @@ export function taiji(s: Battle, dmg: number, scale: number, count: number) {
         const fly = () => {
           const dt = s.time_ - last; last = s.time_; age += dt;
           // 표적을 잃거나 배정이 없는 검은 보스로 몰리지 않음 (상한 유지)
-          if (!t?.active) t = live(s).filter(f => f !== s.boss).sort((p, q) => dist(o.x, o.y, p.x, bodyY(p)) - dist(o.x, o.y, q.x, bodyY(q)))[0];
+          if (!t?.active) {
+            t = undefined;
+            let best = Infinity;
+            for (const f of s.foes.getChildren() as Sprite[]) {
+              if (!f.active || f === s.boss || f.getData('prop')) continue;
+              const dx = f.x - o.x, dy = bodyY(f) - o.y, d = dx * dx + dy * dy;
+              if (d < best) { best = d; t = f; }
+            }
+          }
           // 적이 하나도 없으면 잠시 직진한 뒤 소멸
           if (!t && age > 1.5) { fade(s, o, 150); return; }
           const speed = 350 + Math.min(900, age * 2200);
@@ -742,9 +750,10 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
   const ward = s.add.graphics().lineStyle(2, 0x58e8b0, 0.9).strokeCircle(0, 0, 21).lineStyle(1, 0xd8fff0, 0.9).strokeCircle(0, 0, 16);
   const mark = s.add.container(h.x, h.y + HERO_FOOT, [ward]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.3).setVisible(false);
   const follow = () => { mark.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setVisible(guardOf(s, s.hero.y + HERO_FOOT) > 0); };
-  const done = () => { s.events.off('update', follow); mark.destroy(); };
+  const off = () => s.events.off('update', follow);
+  const done = () => { off(); s.events.off('shutdown', off); mark.destroy(); };
   s.events.on('update', follow);
-  s.events.once('shutdown', () => s.events.off('update', follow));
+  s.events.once('shutdown', off);
   s.later(LIFE, done);
   // 테두리를 휘도는 옥청 바람 링
   const box = s.add.container(x0, y0).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.15);

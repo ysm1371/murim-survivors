@@ -1,10 +1,15 @@
-import { view } from './screen';
+import { layout, view } from './screen';
 import { settings } from './settings';
 
 /** 짧은 변(CSS px)이 이 값 이상이면 태블릿 */
 const TABLET_SHORT = 580;
 
+let cached: ReturnType<typeof readProfile> | undefined, cachedRev = -1;
 export function deviceProfile() {
+  if (!cached || cachedRev !== layout.rev) { cachedRev = layout.rev; cached = readProfile(); }
+  return cached;
+}
+function readProfile() {
   const shortSide = Math.min(window.innerWidth, window.innerHeight), longSide = Math.max(window.innerWidth, window.innerHeight);
   const aspect = longSide / Math.max(1, shortSide);
   const auto: 'phone' | 'tablet' = shortSide >= TABLET_SHORT ? 'tablet' : 'phone';

@@ -26,9 +26,16 @@ export const areaFoot = (s: Battle, x: number, fy: number, r: number) => foes(s)
 /** 조준 대상은 적 우선, 없을 때만 목함 */
 const targets = (s: Battle) => { const all = foes(s), live = all.filter(f => !f.getData('prop')); return live.length ? live : all; };
 const nearest = (s: Battle, range: number) => {
-  const by = (list: Sprite[]) => list.map(f => [dist(s.hero.x, s.hero.y, f.x, bodyY(f)), f] as const).filter(a => a[0] <= range * s.stats.area + 12).sort((a, b) => a[0] - b[0])[0]?.[1];
-  const all = foes(s);
-  return by(all.filter(f => !f.getData('prop'))) ?? by(all);
+  const h = s.hero, max = range * s.stats.area + 12, limit = max * max;
+  // 적 우선, 사거리 안에 적이 없을 때만 전체에서. 동률이면 앞의 것
+  let foe: Sprite | undefined, any: Sprite | undefined, foeD = Infinity, anyD = Infinity;
+  for (const f of s.foes.getChildren() as Sprite[]) {
+    const dx = f.x - h.x, dy = bodyY(f) - h.y, d = dx * dx + dy * dy;
+    if (d > limit) continue;
+    if (d < anyD) { anyD = d; any = f; }
+    if (d < foeD && !f.getData('prop')) { foeD = d; foe = f; }
+  }
+  return foe ?? any;
 };
 
 /** 도트 투사체의 2px 꼬리 */
@@ -938,12 +945,16 @@ export function updateWeapons(s: Battle, dt: number) {
     if (o.cd <= 0 && !tooSoon && (m ? castMerge(s, m, o) : cast(s, o))) { o.lastCast = s.time_; o.cd = cooldownOf(s, o.id); onCast(s); relicCast(s); }
   }
   for (const b of [...s.shots]) {
-    const t = foes(s).map(f => [dist(b.o.x, b.o.y, f.x, bodyY(f)), f] as const).sort((a, c) => a[0] - c[0])[0];
-    if (t && t[0] < 160) b.a = Phaser.Math.Angle.RotateTo(b.a, Math.atan2(bodyY(t[1]) - b.o.y, t[1].x - b.o.x), 6 * dt);
+    let t: Sprite | undefined, best = Infinity;
+    for (const f of s.foes.getChildren() as Sprite[]) {
+      const dx = f.x - b.o.x, dy = bodyY(f) - b.o.y, d = dx * dx + dy * dy;
+      if (d < best) { best = d; t = f; }
+    }
+    if (t && best < 160 * 160) b.a = Phaser.Math.Angle.RotateTo(b.a, Math.atan2(bodyY(t) - b.o.y, t.x - b.o.x), 6 * dt);
     b.o.x += Math.cos(b.a) * 220 * dt; b.o.y += Math.sin(b.a) * 220 * dt; b.o.rotation = b.a; b.life -= dt;
     trail(s, b.o, dt);
-    const touch = t && t[0] < 18 * s.stats.area;
-    if (touch) hit(s, t[1], b.dmg, b.src);
+    const reach = 18 * s.stats.area, touch = !!t && best < reach * reach;
+    if (touch) hit(s, t!, b.dmg, b.src);
     if (touch || b.life <= 0) { b.o.destroy(); s.shots.splice(s.shots.indexOf(b), 1); }
   }
 }

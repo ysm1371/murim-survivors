@@ -22,6 +22,39 @@ export function computeView(cssW: number, cssH: number) {
   return [Math.round(view.w * view.res), Math.round(view.h * view.res)];
 }
 
+/** 레이아웃 DOM 조회 캐시. rev가 바뀌면 다음 조회에서 다시 읽음 */
+export const layout = { rev: 0 };
+let padding: { l: number; r: number; t: number; b: number } | undefined, gearEl: Element | null = null, gearBox: DOMRect | undefined;
+export function invalidateLayout() { layout.rev++; padding = gearBox = undefined; }
+
+// 같은 이벤트의 뒤쪽 리스너가 DOM을 바꿔도 반영되도록 다음 프레임에 한 번 더 비움
+const relayout = () => { invalidateLayout(); requestAnimationFrame(invalidateLayout); };
+for (const e of ['resize', 'orientationchange', 'fullscreenchange', 'webkitfullscreenchange', 'murim-settings', 'murim-view']) window.addEventListener(e, relayout);
+document.addEventListener('fullscreenchange', relayout);
+const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(invalidateLayout);
+const watched = new WeakSet<Element>();
+const watch = (el: Element) => { if (!watched.has(el)) { watched.add(el); observer?.observe(el); } };
+
+/** 우측 상단 설정 버튼의 화면 좌표 */
+export function gearRect() {
+  if (!gearEl?.isConnected) { gearEl = document.getElementById('gear'); gearBox = undefined; }
+  if (!gearEl) return undefined;
+  watch(gearEl);
+  // ResizeObserver가 없는 환경에서는 캐시하지 않음
+  if (!observer) return gearEl.getBoundingClientRect();
+  return gearBox ??= gearEl.getBoundingClientRect();
+}
+
+function safePadding() {
+  if (padding) return padding;
+  const probe = document.getElementById('safe');
+  const css = probe ? getComputedStyle(probe) : undefined;
+  const px = (v?: string) => parseFloat(v ?? '') || 0;
+  const read = { l: px(css?.paddingLeft), r: px(css?.paddingRight), t: px(css?.paddingTop), b: px(css?.paddingBottom) };
+  if (probe && observer) { watch(probe); padding = read; }
+  return read;
+}
+
 /** 씬이 켜진 동안 세로 화면을 꽉 채움 */
 export function fillPortrait(scene: Phaser.Scene) {
   const turn = (on: boolean) => { view.fill = on; window.dispatchEvent(new Event('murim-view')); };
@@ -40,10 +73,7 @@ export function onResize(scene: Phaser.Scene, fn: () => void) {
 
 /** 노치 등 안전 영역 여백(설계 좌표)과 안쪽 크기 */
 export function safeArea(scale: Phaser.Scale.ScaleManager) {
-  const probe = document.getElementById('safe');
   const k = scale.displaySize.width ? view.w / scale.displaySize.width : 1;
-  const css = probe ? getComputedStyle(probe) : undefined;
-  const px = (v?: string) => (parseFloat(v ?? '') || 0) * k;
-  const l = px(css?.paddingLeft), r = px(css?.paddingRight), t = px(css?.paddingTop), b = px(css?.paddingBottom);
+  const p = safePadding(), l = p.l * k, r = p.r * k, t = p.t * k, b = p.b * k;
   return { l, r, t, b, w: view.w - l - r, h: view.h - t - b };
 }

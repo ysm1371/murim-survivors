@@ -18,6 +18,30 @@ const SLOT = [1, 1, 1.3, 1.8];
 /** 보스·목함·봉화대를 뺀 동시 적 슬롯 합계 */
 export const alive = (s: Battle) => s.foes.getChildren().reduce((n, f) => f.getData('prop') || f.getData('boss') ? n : n + SLOT[f.getData('eliteTier') ?? 0], 0);
 
+/** 웨이브 구간·수라 여부가 바뀔 때만 다시 만드는 출현 비율 */
+let mixFrom: object | undefined, mixSura = false, mixed: [EnemyType, number][] = [];
+function waveMix(s: Battle) {
+  const waves = W.stages[s.stage as keyof typeof W.stages];
+  let i = waves.length - 1;
+  while (i >= 0 && !(s.time_ >= waves[i].from)) i--;
+  const wave = waves[i].mix;
+  if (wave !== mixFrom || mode.sura !== mixSura) {
+    mixFrom = wave; mixSura = mode.sura;
+    // 수라: 원거리 비중 2.5배
+    mixed = (Object.entries(wave) as [EnemyType, number][]).map(([t, n]) => [t, mode.sura && isRanged(t) ? n * 2.5 : n]);
+  }
+  return mixed;
+}
+
+/** 한 프레임의 슬롯 합계: 처음 필요할 때 한 번 세고, 소환할 때마다 누적 */
+function slotCounter(s: Battle) {
+  let used: number | undefined;
+  return {
+    get: () => used ??= alive(s),
+    add: (f: Phaser.GameObjects.Sprite) => { if (used !== undefined) used += SLOT[f.getData('eliteTier') ?? 0]; },
+  };
+}
+
 const lastPos = new WeakMap<Battle, { x: number; y: number }>();
 
 /** 620px 넘게 뒤처진 잡몹을 진행 방향 앞쪽 화면 밖(40~90px)으로 옮김 */
@@ -47,24 +71,22 @@ export function updateSpawner(s: Battle, dt: number) {
   if (firstBoss) return;
   const min = Math.min(s.time_, W.bossAt) / 60, d = difficulty(s.time_, s.endless);
   s.spawnAcc += dt * (W.base + W.perMin * min) * (s.boss ? (s.endless ? W.endless.bossSpawnRate : W.bossSpawnRate) : 1) * lateMult(s.time_) * d.rate * STAGES.find(x => x.id === s.stage)!.rate;
-  const base = Object.entries([...W.stages[s.stage as keyof typeof W.stages]].reverse().find(w => s.time_ >= w.from)!.mix) as [EnemyType, number][];
-  // 수라: 원거리 비중 2.5배
-  const mix = base.map(([t, n]) => [t, mode.sura && isRanged(t) ? n * 2.5 : n] as [EnemyType, number]);
-  updateRaid(s, dt, d.cap, mix);
+  const mix = waveMix(s), slots = slotCounter(s);
+  updateRaid(s, dt, d.cap, mix, slots);
   // 압박 웨이브: 시점을 지나는 프레임에 한 번, 화면 둘레에서 정예·원거리·추격 몹이 함께 등장
   if (!s.boss) for (const r of W.rush[s.stage as keyof typeof W.rush]) if (s.time_ >= r.at && s.time_ - dt < r.at) {
     const list = r.groups.flatMap(g => Array.from({ length: g.n }, () => g as { type: string; elite?: boolean; swift?: boolean }));
     const v = s.cameras.main.worldView, rad = Math.hypot(v.width, v.height) / 2 + W.margin;
-    for (let i = 0; i < list.length && alive(s) < d.cap + 20; i++) {
+    for (let i = 0; i < list.length && slots.get() < d.cap + 20; i++) {
       // 같은 종류가 한쪽에 몰리지 않도록 7칸씩 건너 배치
       const a = (i * 7 % list.length) * Math.PI * 2 / list.length, g = list[i];
-      spawnEnemy(s, g.type as EnemyType, Phaser.Math.Clamp(v.centerX + Math.cos(a) * rad, 0, D.map), Phaser.Math.Clamp(v.centerY + Math.sin(a) * rad, 0, D.map), g);
+      slots.add(spawnEnemy(s, g.type as EnemyType, Phaser.Math.Clamp(v.centerX + Math.cos(a) * rad, 0, D.map), Phaser.Math.Clamp(v.centerY + Math.sin(a) * rad, 0, D.map), g));
     }
     s.waveWarn = s.time_ + 2;
   }
   while (s.spawnAcc >= 1) {
     s.spawnAcc--;
-    if (alive(s) >= d.cap) continue;
+    if (slots.get() >= d.cap) continue;
     // 현재 카메라 가시 영역 바깥 40px (맵 밖이면 다른 변을 다시 고름)
     const v = s.cameras.main.worldView;
     for (let i = 0; i < 4; i++) {
@@ -73,7 +95,7 @@ export function updateSpawner(s: Battle, dt: number) {
       const y = side === 2 ? v.y - W.margin : side === 3 ? v.bottom + W.margin : v.y + Math.random() * v.height;
       if (x < 0 || y < 0 || x > D.map || y > D.map) continue;
       let r = Math.random() * mix.reduce((a, m) => a + m[1], 0);
-      spawnEnemy(s, mix.find(m => (r -= m[1]) < 0)![0], x, y);
+      slots.add(spawnEnemy(s, mix.find(m => (r -= m[1]) < 0)![0], x, y));
       break;
     }
   }
@@ -92,7 +114,7 @@ export function newRaid(endlessFrom?: number): Raid {
   return { times, next, warned: false, kind: 'ring', side: 'left', until: 0, acc: 0, ringAt: 0, count: 0 };
 }
 
-function updateRaid(s: Battle, dt: number, baseCap: number, mix: [EnemyType, number][]) {
+function updateRaid(s: Battle, dt: number, baseCap: number, mix: [EnemyType, number][], slots: ReturnType<typeof slotCounter>) {
   const r = s.raid;
   if (!r.until) {
     if (!r.warned) {
@@ -120,12 +142,12 @@ function updateRaid(s: Battle, dt: number, baseCap: number, mix: [EnemyType, num
   const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x <= D.map && y <= D.map;
   const spawn = (x: number, y: number) => {
     let q = Math.random() * pool.reduce((a, m) => a + m[1], 0);
-    spawnEnemy(s, pool.find(m => (q -= m[1]) < 0)![0], x, y, { hp: R.hp });
+    slots.add(spawnEnemy(s, pool.find(m => (q -= m[1]) < 0)![0], x, y, { hp: R.hp }));
   };
   if (r.kind === 'ring' && s.time_ >= r.ringAt) {
     r.ringAt += R.ring.every;
     const rad = Math.hypot(v.width, v.height) / 2 + W.margin;
-    for (let i = 0; i < R.ring.count && alive(s) < cap; i++) {
+    for (let i = 0; i < R.ring.count && slots.get() < cap; i++) {
       const a = i * Math.PI * 2 / R.ring.count, x = v.centerX + Math.cos(a) * rad, y = v.centerY + Math.sin(a) * rad;
       if (inMap(x, y)) spawn(x, y);
     }
@@ -137,7 +159,7 @@ function updateRaid(s: Battle, dt: number, baseCap: number, mix: [EnemyType, num
     return side === 'left' ? [v.x - off, v.y + Math.random() * v.height] : side === 'right' ? [v.right + off, v.y + Math.random() * v.height]
       : side === 'top' ? [v.x + Math.random() * v.width, v.y - off] : [v.x + Math.random() * v.width, v.bottom + off];
   };
-  for (; r.acc >= 1 && alive(s) < cap; r.acc--) {
+  for (; r.acc >= 1 && slots.get() < cap; r.acc--) {
     const want = r.kind === 'ring' ? [Phaser.Utils.Array.GetRandom(['left', 'right', 'top', 'bottom'])] : r.side === 'sides' ? [Math.random() < 0.5 ? 'left' : 'right'] : [r.side];
     // 맵 가장자리라 그 방향이 막혀 있으면 다른 변에서
     for (const side of [...want, 'right', 'left', 'bottom', 'top']) {

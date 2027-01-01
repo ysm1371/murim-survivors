@@ -112,6 +112,51 @@ function bake(s: Phaser.Scene, stage: string, key: string) {
   return id;
 }
 
+/** 정적 장식·그림자를 512px 구역으로 묶어 화면 밖 구역만 숨김 */
+const ZONE = 512, ZONE_MARGIN = 240;
+type Shown = Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+interface Zone { x0: number; y0: number; x1: number; y1: number; on: boolean; items: Shown[] }
+const zonesOf = new WeakMap<Phaser.Scene, Map<number, Zone>>();
+
+function zone(s: Phaser.Scene, x: number, y: number) {
+  const zones = zonesOf.get(s)!, i = Math.floor(x / ZONE), j = Math.floor(y / ZONE), k = (i + 4096) * 8192 + (j + 4096);
+  let z = zones.get(k);
+  if (!z) zones.set(k, z = { x0: i * ZONE, y0: j * ZONE, x1: (i + 1) * ZONE, y1: (j + 1) * ZONE, on: true, items: [] });
+  return z;
+}
+/** 장식 이미지를 구역에 등록. 구역 경계는 실제 그림 크기(배율·원점·회전 반영)까지 넓힘 */
+function track(s: Phaser.Scene, o: Phaser.GameObjects.Image) {
+  const z = zone(s, o.x, o.y), b = o.getBounds();
+  z.x0 = Math.min(z.x0, b.x); z.y0 = Math.min(z.y0, b.y); z.x1 = Math.max(z.x1, b.right); z.y1 = Math.max(z.y1, b.bottom);
+  z.items.push(o);
+  return o;
+}
+/** 구역별 그림자 Graphics. 원래의 단일 Graphics와 같은 생성 시점에 만들어 같은 깊이 안의 순서를 유지 */
+function shades(s: Phaser.Scene, size: number, alpha: number) {
+  const n = Math.ceil(size / ZONE) + 1, list: Phaser.GameObjects.Graphics[] = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const g = s.add.graphics().setDepth(0.4).fillStyle(0x000000, alpha);
+    zone(s, i * ZONE, j * ZONE).items.push(g);
+    list.push(g);
+  }
+  const clamp = (v: number) => Phaser.Math.Clamp(Math.floor(v / ZONE), 0, n - 1);
+  return (x: number, y: number) => list[clamp(x) * n + clamp(y)];
+}
+
+/** 카메라 위치·줌에서 직접 화면 범위를 구해 첫 프레임과 크기 변경 직후에도 어긋나지 않게 함 */
+export function cullDeco(s: Phaser.Scene) {
+  const zones = zonesOf.get(s);
+  if (!zones) return;
+  const c = s.cameras.main, cx = c.scrollX + c.width / 2, cy = c.scrollY + c.height / 2;
+  const w = c.width / c.zoom / 2 + ZONE_MARGIN, h = c.height / c.zoom / 2 + ZONE_MARGIN;
+  for (const z of zones.values()) {
+    const on = z.x1 >= cx - w && z.x0 <= cx + w && z.y1 >= cy - h && z.y0 <= cy + h;
+    if (on === z.on) continue;
+    z.on = on;
+    for (const o of z.items) o.setVisible(on);
+  }
+}
+
 /** 맵 중심 기준 좌표. foot 프롭은 y가 바닥선, 벽은 그림 중심 */
 type Spot = [string, number, number];
 /** 좌우 한 쌍으로 함께 놓거나 함께 빼는 묶음. x > 0 쪽만 적으면 거울상을 만듦 */
@@ -167,13 +212,13 @@ function formal(s: Phaser.Scene, stage: string, size: number, field: Field) {
       i.circles.forEach(o => field.add(o));
       const h = s.textures.getFrame(i.key).height;
       // 아래 여백만큼 원점을 보정해 그림 위치는 원본과 같게
-      s.add.image(i.x, i.y, bake(s, stage, i.key)).setOrigin(0.5, (i.wall ? h / 2 : h) / (h + PAD)).setScale(SMALL)
-        .setDepth(depthAt(i.wall ? i.y + 8 * SMALL : i.circles[0].y)).setTint(TINT[i.key] ?? 0xffffff);
+      track(s, s.add.image(i.x, i.y, bake(s, stage, i.key)).setOrigin(0.5, (i.wall ? h / 2 : h) / (h + PAD)).setScale(SMALL)
+        .setDepth(depthAt(i.wall ? i.y + 8 * SMALL : i.circles[0].y)).setTint(TINT[i.key] ?? 0xffffff));
     }
   }
   const F = FLOOR[stage], { width: w, height: h } = s.textures.getFrame(F.key);
   const free = (at: [number, number][]) => at.every(([x, y]) => field.list.every(o => Math.hypot(Math.max(0, Math.abs(o.x - c - x) - w / 2), Math.max(0, Math.abs(o.y - c - y) - h / 2)) >= o.r + 8));
-  for (const [x, y] of F.at.find(free) ?? F.at[0]) s.add.image(c + x, c + y, F.key).setDepth(DEPTH_GROUND_FX + 0.02);
+  for (const [x, y] of F.at.find(free) ?? F.at[0]) track(s, s.add.image(c + x, c + y, F.key).setDepth(DEPTH_GROUND_FX + 0.02));
   return field;
 }
 
@@ -188,7 +233,7 @@ function placeVaults(s: Phaser.Scene, stage: string, size: number, field: Field)
     if (placed.some(p => Math.hypot(p.x - x, p.y - y) < 260) || circles.some(c => keep.some(p => Math.hypot(c.x - p.x, c.y - p.y) < 180 + c.r))) continue;
     placed.push({ x, y });
     circles.forEach(c => field.add(c));
-    s.add.image(x, y, v.key).setDepth(v.crack ? DEPTH_GROUND_FX + 0.05 : depthAt(y + 8));
+    track(s, s.add.image(x, y, v.key).setDepth(v.crack ? DEPTH_GROUND_FX + 0.05 : depthAt(y + 8)));
   }
 }
 
@@ -208,12 +253,12 @@ function icePatches(s: Phaser.Scene, rnd: Phaser.Math.RandomDataGenerator, chanc
     // 큰 조각끼리는 135px 밖에서도 가장자리가 닿으므로 그림 크기로 한 번 더 확인
     if (placed.some(p => Math.abs(p.x - x) < width * (p.k + k) / 2 && Math.abs(p.y - y) < height * (p.k + k) / 2)) return;
     placed.push({ x, y, k });
-    s.add.image(x, y, 'deco_ice_patch').setScale(k).setDepth(depth).setFlipX(flip).setAlpha(alpha);
+    track(s, s.add.image(x, y, 'deco_ice_patch').setScale(k).setDepth(depth).setFlipX(flip).setAlpha(alpha));
   });
 }
 
 function remaster(s: Phaser.Scene, stage: string, size: number, field: Field, no: NoPatch) {
-  const rnd = new Phaser.Math.RandomDataGenerator([stage]), shade = s.add.graphics().setDepth(0.4).fillStyle(0x000000, 0.25);
+  const rnd = new Phaser.Math.RandomDataGenerator([stage]), shade = shades(s, size, 0.25);
   const list = SOLID[stage], total = list.reduce((a, e) => a + e[1], 0);
   if (VAULTS[stage]) placeVaults(s, stage, size, field);
   const each = (cell: number, fn: (x: number, y: number) => void) => {
@@ -221,7 +266,7 @@ function remaster(s: Phaser.Scene, stage: string, size: number, field: Field, no
   };
   for (const [key, chance, depth] of FLAT[stage] ?? []) {
     if (key === 'deco_ice_patch') icePatches(s, rnd, chance, depth, each, no);
-    else each(210, (x, y) => { if (rnd.frac() < chance) s.add.image(x, y, key).setDepth(depth).setFlipX(rnd.frac() < 0.5); });
+    else each(210, (x, y) => { if (rnd.frac() < chance) track(s, s.add.image(x, y, key).setDepth(depth).setFlipX(rnd.frac() < 0.5)); });
   }
   each(190, (x, y) => {
     if (rnd.frac() > 0.65) return;
@@ -231,8 +276,11 @@ function remaster(s: Phaser.Scene, stage: string, size: number, field: Field, no
     const circles = base.map(([f, R]) => ({ x: x + (f - 0.5) * width * (flip ? -1 : 1), y: y - R * 0.8, r: R }));
     if (circles.some(c => Math.hypot(c.x - size / 2, c.y - size / 2) - c.r < 130 || field.list.some(o => Math.hypot(c.x - o.x, c.y - o.y) - c.r - o.r < 40))) return;
     circles.forEach(c => field.add(c));
-    s.add.image(x, y, key).setOrigin(0.5, 1).setFlipX(flip).setDepth(depthAt(circles[0].y));
-    for (const [f, lift, w] of SHADE[key] ?? []) shade.fillEllipse(x + (f - 0.5) * width * (flip ? -1 : 1), y - height * lift, width * w, width * w * 0.2);
+    track(s, s.add.image(x, y, key).setOrigin(0.5, 1).setFlipX(flip).setDepth(depthAt(circles[0].y)));
+    for (const [f, lift, w] of SHADE[key] ?? []) {
+      const ex = x + (f - 0.5) * width * (flip ? -1 : 1), ey = y - height * lift;
+      shade(ex, ey).fillEllipse(ex, ey, width * w, width * w * 0.2);
+    }
   });
   return field;
 }
@@ -243,9 +291,10 @@ const CLEAR = 120, GAP = 34;
 export function scatterDeco(s: Phaser.Scene, stage: string, size: number, reserved: Obstacle[], noPatch: NoPatch = { slicks: [], warm: [] }) {
   const rnd = new Phaser.Math.RandomDataGenerator([stage]), cell = 190, field = new Field();
   reserved.forEach(o => field.add(o));
+  zonesOf.set(s, new Map());
   if (LAYOUT[stage]) return formal(s, stage, size, field);
   if (SOLID[stage]) return remaster(s, stage, size, field, noPatch);
-  const shade = s.add.graphics().setDepth(0.4).fillStyle(0x000000, 0.36);
+  const shade = shades(s, size, 0.36);
   for (const d of SETS[stage] ?? SETS.bamboo)
     for (let x = 0; x < size; x += cell) for (let y = 0; y < size; y += cell) {
       if (rnd.frac() > d.chance) continue;
@@ -263,11 +312,12 @@ export function scatterDeco(s: Phaser.Scene, stage: string, size: number, reserv
         if (blocked) continue;
       }
       const o = s.add.image(px, py, d.key).setScale(k).setFlipX(flip).setAlpha(d.alpha).setDepth(d.depth).setAngle(angle);
-      if (!base) continue;
+      if (!base) { track(s, o); continue; }
       circles.forEach(c => field.add(c));
       // 발밑 선을 기준으로 캐릭터와 앞뒤를 가림
-      o.setDepth(depthAt(circles[0].y));
-      shade.fillEllipse(px, py + (base.foot - frame.height / 2) * k - 3, o.displayWidth * 0.7, o.displayWidth * 0.2);
+      track(s, o.setDepth(depthAt(circles[0].y)));
+      const sy = py + (base.foot - frame.height / 2) * k - 3;
+      shade(px, sy).fillEllipse(px, sy, o.displayWidth * 0.7, o.displayWidth * 0.2);
     }
   return field;
 }

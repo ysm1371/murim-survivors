@@ -30,6 +30,9 @@ const kindOf = (type: string) => (E.types as Record<string, Kind>)[type] as Kind
 export interface Bullet { o: Phaser.GameObjects.Image; vx: number; vy: number; life: number; dmg: number; chill?: number; pierce?: number; cap?: number; /** 꼬리 입자 색 · 발광 */ trail?: number; tick?: number; glow?: Phaser.GameObjects.Ellipse }
 export type EnemyType = keyof typeof E.types;
 
+const atkKeys = new Map<string, string>();
+const atkKey = (type: string) => { let k = atkKeys.get(type); if (!k) atkKeys.set(type, k = `${type}_atk`); return k; };
+
 export function spawnEnemy(s: Battle, type: EnemyType, x: number, y: number, opt: { elite?: boolean; swift?: boolean; hp?: number; tier?: EliteTier } = {}) {
   const k = E.types[type] as Kind, d = difficulty(s.time_, s.endless), rolled = s.training ? 0 : rollElite(s.time_, s.endless, mode.sura);
   // 남궁 호법은 고유 친위 개체: elite 지정이 없으면 정예 굴림(보스 소환 등급 포함)을 타지 않음
@@ -143,7 +146,7 @@ export function updateEnemies(s: Battle, dt: number) {
         // 얇은 예고: 타격 지점의 납작한 테두리
         const tell = s.add.ellipse(f.x + Math.cos(d.cleaveAng) * cl.radius * 0.5, footY(f) + Math.sin(d.cleaveAng) * cl.radius * 0.5, cl.radius, cl.radius * GROUND_SQUASH).setStrokeStyle(1, 0xff6a5a, 0.7).setDepth(DEPTH_GROUND_FX);
         s.later(cl.aim, () => tell.destroy());
-        safePlay(f, `${d.type}_atk`);
+        safePlay(f, atkKey(d.type));
       }
     }
     if (c && !(d.cleaveT > 0)) {
@@ -189,11 +192,12 @@ export function updateEnemies(s: Battle, dt: number) {
     if (d.boss || (f.x > view.x - 120 && f.x < view.right + 120 && f.y > view.y - 120 && f.y < view.bottom + 120)) f.setDepth(depthAt(footY(f)));
     f.setFlipX(f.x > h.x);
     // 공격 동작: 요도사는 조준 중 투척, 녹림도는 근접 시 베기
-    const atk = `${d.type}_atk`;
+    const atk = atkKey(d.type);
     if (s.anims.exists(atk)) {
       const busy = f.anims.currentAnim?.key === atk && f.anims.isPlaying;
       const start = d.cleaveT > 0 ? true : sp ? d.cast > 0 : r ? d.aim > 0 : c ? d.aim > 0 || d.rush > 0 : Math.abs(f.x - h.x) < 34 && Math.abs(f.y - h.y) < 34;
-      if (!busy) safePlay(f, start ? atk : d.type, !start);
+      const next = start ? atk : d.type;
+      if (!busy && !(f.anims.currentAnim?.key === next && f.anims.isPlaying)) safePlay(f, next, !start);
     }
     // 발밑 기준 상자끼리 겹칠 때만 접촉 (적은 판정 크기의 40%를 반폭·반높이로)
     const B = D.player.hurtbox, ex = d.rx * 0.4, ey = d.ry * 0.4;

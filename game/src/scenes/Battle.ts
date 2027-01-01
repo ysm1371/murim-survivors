@@ -27,13 +27,13 @@ import { bossTier, mergeLevelOf, realmPlus, nextBossAt, maxLv, difficulty, hitCa
 import { bossChoice } from '../systems/bossChoice';
 import { onHurt, updateGear } from '../systems/gear';
 import { newPool } from '../systems/juice';
-import { scatterDeco } from '../systems/deco';
+import { cullDeco, scatterDeco } from '../systems/deco';
 import { px } from '../systems/vfx';
 import { depthAt, DEPTH_GROUND_FX, GROUND_SQUASH, HERO_FOOT } from '../systems/ground';
 import { createPillars, updatePillars, type Pillar } from '../systems/magnetPillars';
 import { createWells, updateWells, type Well } from '../systems/wells';
 import { settings } from '../systems/settings';
-import { onResize, view } from '../systems/screen';
+import { invalidateLayout, onResize, view } from '../systems/screen';
 import { cameraFactor, isTablet } from '../systems/deviceProfile';
 import { HERO_R, type Field } from '../systems/obstacles';
 import { getStageHook, type Ice, type StageHook } from '../systems/stages/registry';
@@ -108,6 +108,9 @@ export default class Battle extends Phaser.Scene {
       return;
     }
     mode.sura = !!data.sura && !data.training;
+    invalidateLayout();
+    this.events.on('wake', invalidateLayout);
+    this.events.once('shutdown', () => this.events.off('wake', invalidateLayout));
     const onBoss = (info: { stage: string }) => {
       this.bossBgm = this.training || !this.firstBossBgmPlayed;
       this.firstBossBgmPlayed = true; this.bossStage = info.stage;
@@ -360,6 +363,8 @@ export default class Battle extends Phaser.Scene {
   // 배속은 원래 크기 이하의 스텝 여러 번으로 나눠 처리 (1.5x도 정확하고, 5x에서도 판정이 건너뛰지 않음)
   update(_: number, ms: number) {
     if (!this.game.registry.get('lazy')) return;
+    // 일시정지 중 화면이 돌아가도 반영되도록 먼저 실행
+    cullDeco(this);
     if (this.over || this.paused) return;
     if (this.stopT > 0) { this.stopT -= ms / 1000; return; }
     const dt = Math.min(ms, 50) / 1000;
@@ -474,14 +479,21 @@ export default class Battle extends Phaser.Scene {
 
   lift() { return this.air > 0 ? Math.sin(Math.PI * (1 - this.air / D.player.jump)) * 28 : 0; }
 
+  /** 점이 화면에서 margin 안인지. 첫 렌더 전(worldView가 비어 있음)에는 항상 참 */
+  private inView(x: number, y: number, margin: number) {
+    const v = this.cameras.main.worldView;
+    return !v.width || (x >= v.x - margin && x <= v.right + margin && y >= v.y - margin && y <= v.bottom + margin);
+  }
+
   /** 발밑 접촉 그림자 */
   drawShadows() {
     const g = this.shade.clear(), h = this.hero, k = 1 - this.lift() / 56;
     // 바닥에 놓인 물건: 바닥선에 붙은 납작한 타원 (alpha 0.45)
     g.fillStyle(0x000000, 0.45);
-    for (const p of this.pickups) if (p.kind !== 'xp') { const w = SHADOW_W[p.kind]; g.fillEllipse(p.o.x, p.o.y + 0.5, w, w * 0.3); }
+    for (const p of this.pickups) if (p.kind !== 'xp' && this.inView(p.o.x, p.o.y, 180)) { const w = SHADOW_W[p.kind]; g.fillEllipse(p.o.x, p.o.y + 0.5, w, w * 0.3); }
     for (const f of this.foes.getChildren() as Sprite[]) {
       const prop = f.getData('prop'), tier = f.getData('eliteTier');
+      if (f !== this.boss && !f.getData('boss') && !this.inView(f.x, f.y, tier ? 180 + f.displayWidth * 1.6 : 180)) continue;
       if (tier === 3) {
         // 흑마기: 칠흑 확산 원 + 자색 외곽 링 + 맥동하는 혈자홍 내곽 링
         const rw = f.displayWidth, foot = footY(f), sq = GROUND_SQUASH, top = f.y - f.displayHeight / 2 - 6;
@@ -513,7 +525,12 @@ export default class Battle extends Phaser.Scene {
       const w = f.displayWidth * 0.5;
       // 도약 중인 보스의 그림자는 착지 지점 선상에 남김
       const m = f.data?.values.move, t = m ? Math.min(1, m.t / m.time) : 0, up = m ? Math.sin(t * Math.PI) * m.height : 0;
-      g.fillEllipse(f.x, f.y + up + f.displayHeight * 0.45, w, w * 0.32);
+      const sy = f.y + up + f.displayHeight * 0.45;
+      if (f !== this.boss && !f.getData('boss')) {
+        const margin = f.getData('eliteTier') ? 180 + f.displayWidth * 1.6 : 180;
+        if (!this.inView(f.x, f.y, margin) && !this.inView(f.x, sy, margin)) continue;
+      }
+      g.fillEllipse(f.x, sy, w, w * 0.32);
     }
   }
 
@@ -545,8 +562,13 @@ export default class Battle extends Phaser.Scene {
     }
     const floor = this.floor.clear();
     drawMarks(floor, this.marks, this.time_);
+    const v = this.cameras.main.worldView, m = 180;
     for (const f of this.foes.getChildren() as Sprite[]) {
-      if (f.getData('aim') > 0) g.lineStyle(1.5, 0xff3333, 0.9).lineBetween(f.x, f.y, f.x + Math.cos(f.getData('ang')) * 260, f.y + Math.sin(f.getData('ang')) * 260);
+      if (!(f.getData('aim') > 0)) continue;
+      const x = f.x + Math.cos(f.getData('ang')) * 260, y = f.y + Math.sin(f.getData('ang')) * 260;
+      // 조준선의 AABB가 화면(+여유)과 겹칠 때만
+      if (v.width && (Math.max(f.x, x) < v.x - m || Math.min(f.x, x) > v.right + m || Math.max(f.y, y) < v.y - m || Math.min(f.y, y) > v.bottom + m)) continue;
+      g.lineStyle(1.5, 0xff3333, 0.9).lineBetween(f.x, f.y, x, y);
     }
     g.fillStyle(0x000000, 0.7).fillRect(h.x - 16, h.y + 26, 32, 5)
       .fillStyle(0xe0435a).fillRect(h.x - 15, h.y + 27, 30 * Math.max(0, this.hp) / this.stats.hp, 3);

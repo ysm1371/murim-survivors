@@ -11,7 +11,7 @@ import SKILLS from '../data/skills.json';
 import MERGES from '../data/merges.json';
 import { buffStatus } from './combat/buffs';
 import type Battle from '../scenes/Battle';
-import { FONT, safeArea, view } from './screen';
+import { FONT, gearRect, invalidateLayout, safeArea, view } from './screen';
 import { settings } from './settings';
 import { needXp } from './growth';
 import { cooldownOf } from './weapons';
@@ -37,6 +37,8 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
       col: i === reserveSlot ? 4 : p ? i - D.growth.slots : i, row: p ? 1 : 0,
       icon: ui.add.image(x, y, 'samjae').setDepth(1).setVisible(false),
       label: ui.add.text(x + 14, y + 14, '', { fontFamily: FONT, resolution: view.res, fontSize: '9px', color: '#fff', backgroundColor: '#000c', padding: { x: 2, y: 0 } }).setOrigin(1).setDepth(3),
+      /** 직전에 적용한 아이콘 키·크기 */
+      key: '', size: 0,
     };
   });
   const button = (r: number, label: string, fn: () => void) => {
@@ -91,6 +93,13 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
   const pill = ui.add.image(0, 19, 'item_honwondan').setDisplaySize(22, 22).setDepth(1);
   const scIcon = ui.add.image(0, 0, 'item_secret_scroll').setDisplaySize(18, 18).setDepth(1);
   const scText = ui.add.text(0, 0, '', { fontFamily: FONT, resolution: view.res, fontSize: '12px', color: '#ffd35a', stroke: '#000', strokeThickness: 3 }).setDepth(1);
+  // 긴 비급 문구의 폭은 보이지 않는 글자로 재고, 비급 수·사용 가능 폭이 바뀔 때만 다시 잼
+  const scMeasure = ui.add.text(0, 0, '', { fontFamily: FONT, resolution: view.res, fontSize: '12px', color: '#ffd35a', stroke: '#000', strokeThickness: 3 }).setVisible(false);
+  let scCount = -1, scLimit = NaN, scLong = 0;
+  const recolor = (t: Phaser.GameObjects.Text, color: string) => { if (t.style.color !== color) t.setColor(color); return t; };
+  invalidateLayout();
+  ui.events.on('wake', invalidateLayout);
+  ui.events.once('shutdown', () => ui.events.off('wake', invalidateLayout));
   // 보스 출몰 컷인: 입력을 받지 않는 오버레이라 게임과 조작은 그대로 진행
   let cutin: Phaser.GameObjects.Container | undefined;
   const clearCutin = () => {
@@ -142,11 +151,15 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     top.setText(`Lv.${s.level}${s.level >= maxLv() ? ' (MAX)' : ''}  ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}  처치 ${s.kills}  은자 ${Math.floor(s.silver)}${s.boss ? '  · 보스전' : ''}${mode.sura ? '  [수라]' : ''}`);
     pill.setVisible(!s.honwonUsed && load().honwondan > 0);
     // 비급은 상단 바에서 혼원단(없으면 상태 글자) 오른쪽. 우측 상단 DOM 버튼을 피해 자리가 모자라면 글자를 줄임
-    const sa = safeArea(ui.scale), us = uiK(), gear = document.getElementById('gear')?.getBoundingClientRect();
+    const sa = safeArea(ui.scale), us = uiK(), gear = gearRect();
     const limit = gear?.width ? Math.min(w - 4, (gear.left * view.w / window.innerWidth - sa.l) / us - 4) : w - 4;
     const room = () => limit - top.x - (pill.visible ? 28 : 8) - 21 - scText.width;
-    scText.setText(`비급 ${s.scrolls}`);
-    if (room() < top.width * 0.85) scText.setText(`${s.scrolls}`);
+    if (s.scrolls !== scCount || limit !== scLimit) {
+      scCount = s.scrolls; scLimit = limit;
+      scLong = scMeasure.setText(`비급 ${s.scrolls}`).width;
+    }
+    const short = limit - top.x - (pill.visible ? 28 : 8) - 21 - scLong < top.width * 0.85;
+    scText.setText(short ? `${s.scrolls}` : `비급 ${s.scrolls}`);
     top.setScale(Math.min(1, room() / top.width));
     const y = 19;
     pill.setPosition(top.x + top.displayWidth + 14, y);
@@ -154,7 +167,7 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     scIcon.setPosition(sx + 9, y); scText.setPosition(sx + 21, y - scText.height / 2);
     const orb = STAGES.find(x => x.id === s.stage)!.orb;
     const stageText = s.ice ? iceStatus(s) : s.buff > 0 && orb ? `혈기 ${Math.ceil(s.buff)}초 (피해+${Math.round(orb.dmg * 100)}%·공속+${Math.round(orb.atkSpeed * 100)}%)` : '';
-    buff.setColor(s.ice ? '#9fe0ff' : '#ff6070').setText([stageText, buffStatus(s)].filter(Boolean).join(' · '));
+    recolor(buff, s.ice ? '#9fe0ff' : '#ff6070').setText([stageText, buffStatus(s)].filter(Boolean).join(' · '));
     raid.setVisible(s.time_ < s.raidWarn).setPosition(w / 2, h * (w > h ? 0.2 : 0.23));
     const a = safeArea(ui.scale), k = uiK(), full = view.w / k, x0 = -a.l / k;
     g.clear().fillStyle(0x222233).fillRect(x0, -a.t / k, full, 6).fillStyle(s.level >= maxLv() ? 0xffd35a : 0x5ad1ff).fillRect(x0, -a.t / k, full * s.xp / needXp(s.level), 6);
@@ -171,13 +184,14 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
       if (!o) return;
       const m = MERGES.find(m => m.id === o.id), k = m ?? SKILLS.find(k => k.id === o.id)!;
       const d = dims(), q = d.k;
-      u.icon.setTexture(o.id, 0).setDisplaySize(d.icon, d.icon).setAlpha(res ? 0.82 : 1);
+      if (u.key !== o.id || u.size !== d.icon) { u.key = o.id; u.size = d.icon; u.icon.setTexture(o.id, 0).setDisplaySize(d.icon, d.icon); }
+      u.icon.setAlpha(res ? 0.82 : 1);
       if (res) {
-        u.label.setText(`예${o.level}`).setColor('#d4b8ff');
+        recolor(u.label.setText(`예${o.level}`), '#d4b8ff');
         g.lineStyle(2, 0xb06cff).strokeRect(u.x - 13 * q, u.y - 13 * q, 26 * q, 26 * q);
         return;
       }
-      u.label.setText(m ? `★${o.level}` : `${o.level}`).setColor(m ? '#ffd35a' : '#fff');
+      recolor(u.label.setText(m ? `★${o.level}` : `${o.level}`), m ? '#ffd35a' : '#fff');
       if (m) g.lineStyle(2, 0xffd35a).strokeRect(u.x - 13 * q, u.y - 13 * q, 26 * q, 26 * q);
       if ((s.skillBuffs[o.id]?.on ?? 0) > 0) g.lineStyle(3, o.id === 'cheonsal_aura' ? 0xff4060 : 0x40f0ff).strokeRect(u.x - 14 * q, u.y - 14 * q, 28 * q, 28 * q);
       if (k.cooldown && o.id !== 'meteor_flash' && o.id !== 'samjae_array') pie(u.x, u.y, d.pie, o.cd / cooldownOf(s, o.id));
