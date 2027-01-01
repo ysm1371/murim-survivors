@@ -197,6 +197,7 @@ const LIST: [string, number, number][] = [
   ['vfx_lotus_seal', 96, 96],
   ['vfx_taiji_field', 96, 96],
   ['vfx_ice_dragon', 64, 48],
+  ['vfx_thunder_dadao', 240, 240],
   ['wraith', 48, 48],
   ['well_active', 72, 70],
   ['well_empty', 72, 70],

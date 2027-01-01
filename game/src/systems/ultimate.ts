@@ -8,6 +8,8 @@ import { skin } from './costumes';
 import { knock } from './weapons';
 import { burst, debris, ghost, groundSeal, petals, px, scatter, take, pfx, cleaveLine, groundMark, shockRing, blade } from './vfx';
 import MERGES from '../data/merges.json';
+import { addGuard, guardOf } from './combat/buffs';
+import LEVELS from '../data/levels.json';
 import { bodyY, flat, footY, HERO_FOOT, GROUND_SQUASH, FALL_ORIGIN_Y, DEPTH_GROUND_FX, depthAt } from './ground';
 
 const dist = Phaser.Math.Distance.Between;
@@ -535,7 +537,18 @@ function crack(s: Battle, x: number, y: number, rot: number, len: number) {
 
 /** 제왕검형: 창천청·왕금 역장(정지·둔화 + 약한 지속 피해) → 영역을 사선으로 가르는 연쇄 일섬 */
 export function emperorSword(s: Battle, dmg: number, scale: number, slashCount: number) {
-  const x0 = s.hero.x, y0 = s.hero.y + HERO_FOOT, R = radiusOf('emperor_sword') * scale;
+  const x0 = s.hero.x, y0 = s.hero.y + HERO_FOOT, R = radiusOf('emperor_sword') * scale, OPEN = 0.26;
+  // 발동 중심에서 최대 범위까지 뻗는 창천·왕금 검압 파동 → 도달 시점에 기존 역장 전개
+  const g = s.add.graphics().fillStyle(0x2a8ce0, 0.14).fillCircle(0, 0, R)
+    .lineStyle(7, 0x55a6eb, 0.9).strokeCircle(0, 0, R).lineStyle(3, 0xffd35a, 1).strokeCircle(0, 0, R * 0.94).lineStyle(1.5, 0xfff6d0, 1).strokeCircle(0, 0, R * 0.98);
+  const wave = s.add.container(x0, y0, [g]).setScale(0).setDepth(DEPTH_GROUND_FX + 0.4);
+  s.tweens.add({ targets: wave, scaleX: 1, scaleY: GROUND_SQUASH, duration: OPEN * 1000, ease: 'Quad.easeOut',
+    onComplete: () => s.tweens.add({ targets: wave, alpha: 0, duration: 180, onComplete: () => wave.destroy() }) });
+  sfx('swing');
+  s.later(OPEN, () => emperorField(s, x0, y0, R, dmg, scale, slashCount));
+}
+
+function emperorField(s: Battle, x0: number, y0: number, R: number, dmg: number, scale: number, slashCount: number) {
   const SLASH = 0.6, GAP = 0.09, end = SLASH + slashCount * GAP + 0.4;
   sfx('boss');
   const tint = s.add.ellipse(x0, y0, R * 2, R * 2 * GROUND_SQUASH, 0x2a8ce0, 0.12).setDepth(DEPTH_GROUND_FX);
@@ -670,12 +683,23 @@ export function emperorSword(s: Battle, dmg: number, scale: number, slashCount: 
 
 /** 기문팔괘진: 팔괘진 + 공전하는 옥청 토네이도 2~3개(다단히트·중앙 흡인) + 토네이도·번개·어스스파이크 복합 발동 */
 export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number, level: number) {
-  const R = radiusOf('bagua_array') * scale, h = s.hero, d = (f: Sprite) => dist(h.x, h.y, f.x, bodyY(f));
+  // 범위: 1레벨 63% → 10레벨 100%(레벨별 범위 계수를 상쇄해 만렙 크기를 고정)
+  const rank = Phaser.Math.Clamp((level - 1) / 9, 0, 1), areaAt = (l: number) => LEVELS.fusion.area[Math.min(LEVELS.fusion.area.length, Math.max(1, l)) - 1];
+  const R = radiusOf('bagua_array') * scale * Phaser.Math.Linear(0.63, 1, rank) * areaAt(10) / areaAt(level), h = s.hero, d = (f: Sprite) => dist(h.x, h.y, f.x, bodyY(f));
   // 자동: 사거리 안 가장 가까운 적 발밑, 없거나 수동이면 주인공 발밑
   const t = s.controls.manual ? undefined : live(s).filter(f => d(f) <= 240 * scale).sort((a, b) => d(a) - d(b))[0];
   const x0 = t ? t.x : h.x, y0 = t ? footY(t) : h.y + HERO_FOOT, LIFE = 2;
   const seal = groundMark(s, 'vfx_bagua_seal', x0, y0, R * 2, 0.85, LIFE * 1000, 1.8);
   if (seal) s.tweens.add({ targets: seal, scaleX: 1.04, scaleY: 1.04 * GROUND_SQUASH, duration: 330, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' });
+  // 옥청 수호: 진 안에서 받는 피해 -6% → -20%, 적용 중에는 발밑 고리 표시
+  addGuard(s, x0, y0, R, LIFE, Phaser.Math.Linear(0.06, 0.2, rank));
+  const ward = s.add.graphics().lineStyle(2, 0x58e8b0, 0.9).strokeCircle(0, 0, 21).lineStyle(1, 0xd8fff0, 0.9).strokeCircle(0, 0, 16);
+  const mark = s.add.container(h.x, h.y + HERO_FOOT, [ward]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.3).setVisible(false);
+  const follow = () => { mark.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setVisible(guardOf(s, s.hero.y + HERO_FOOT) > 0); };
+  const done = () => { s.events.off('update', follow); mark.destroy(); };
+  s.events.on('update', follow);
+  s.events.once('shutdown', () => s.events.off('update', follow));
+  s.later(LIFE, done);
   // 테두리를 휘도는 옥청 바람 링
   const box = s.add.container(x0, y0).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.15);
   for (const [color, k, dir, width] of [[0x58e8b0, 1.02, 1, 3], [0xd8fff0, 0.93, 1, 1.5], [0x2aa890, 1.09, -1, 2]]) {
@@ -724,14 +748,19 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
   }
   // 복합 발동: 토네이도 → 낙뢰 → 어스스파이크를 번갈아 터뜨림. 짝수 번째는 진 안의 적, 홀수 번째는 8방위 지점
   const ORDER = [0, 4, 2, 6, 1, 5, 3, 7];
-  for (let i = 0; i < blasts; i++) s.later(0.15 + i * 0.18, () => {
+  // 돌풍 횟수는 유지, 낙뢰·어스스파이크는 1.6배(1회 피해를 나눠 총 피해 유지)
+  const base = [0, 1, 2].map(k => Array.from({ length: blasts }, (_, i) => i % 3).filter(v => v === k).length);
+  const left = base.map((c, k) => k ? Math.round(c * 1.6) : c), queue: number[] = [];
+  const share = base.map((c, k) => left[k] ? c / left[k] : 1);
+  while (left.some(c => c > 0)) for (let k = 0; k < 3; k++) if (left[k] > 0) { left[k]--; queue.push(k); }
+  queue.forEach((kind, i) => s.later(0.15 + i * Math.min(0.18, 1.6 / queue.length), () => {
     const a = ORDER[i % 8] * Math.PI / 4, d2 = R * (i % 2 ? 0.35 : 0.75), r = 108 * scale;
     const marks = i % 2 ? [] : insideFoot(s, x0, y0, R).filter(f => !f.getData('prop'));
     const m = marks.length ? marks[(i >> 1) % marks.length] : undefined;
     const x = m ? m.x : x0 + Math.cos(a) * d2, y = m ? footY(m) : y0 + Math.sin(a) * d2 * GROUND_SQUASH;
-    const kind = i % 3, size = Math.min(1.25, scale);
+    const size = Math.min(1.25, scale);
     /** 터지는 순간의 판정 */
-    const strike = () => { for (const f of insideFoot(s, x, y, r)) hit(s, f, dmg * 0.95, 'bagua_array'); };
+    const strike = () => { for (const f of insideFoot(s, x, y, r)) hit(s, f, dmg * 0.95 * share[kind], 'bagua_array'); };
     if (kind === 0) {
       pfx(s, i % 2 ? 'vortex_jade' : 'tornado_jade', x, y, { w: r, ms: 420, ...veil(s, x, y, depthAt(y), 0.85) });
       scatter(s, x, y, [0x58e8b0, 0xffd966, 0xd8fff0], 8, r, 300);
@@ -753,14 +782,14 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
         strike();
       });
     }
-  });
+  }));
 }
 
 /** 혼원벽력도: 0.25초 기 모으기(이동 가능) → 전방 단발 강타 → 연쇄 낙뢰. 레벨이 오를수록 위력·범위·낙뢰 수 증가 */
 export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: number, dir: number, x: number, y: number, level: number) {
   const tier = level >= 6 ? 2 : level >= 3 ? 1 : 0, mult = MERGES.find(m => m.id === 'thunder_blade')!.slam![tier];
   const R = radiusOf('thunder_blade') * scale * [1, 1.08, 1.16][tier], flip = Math.cos(dir) < 0, side = flip ? -1 : 1;
-  // 도트가 뭉개지지 않도록 시트 확대율은 1.0~1.3으로 제한
+  // 대도는 확대하지 않고 네이티브 비율(0.95~1.15)로만 출력
   const z = Phaser.Math.Clamp(scale, 1, 1.15) * [1, 1.05, 1.12][tier], cap = (k: number) => Math.min(1.3, k * z);
   const CHARGE = 0.25;
   // 조준 지점은 주인공 기준 상대 위치로 잡아, 기를 모으며 이동해도 전방이 유지됨
@@ -779,16 +808,15 @@ export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: numbe
       onComplete: () => p.destroy() });
   });
 
+  dadao(s, Phaser.Math.Clamp(z * 0.97, 0.95, 1.15), flip, CHARGE);
+
   // 2) 단발 일격
   s.later(CHARGE, () => {
     const p = { x: s.hero.x + dx, y: s.hero.y + HERO_FOOT + dy };
     s.swing(dir); sfx('hw_slam');
     s.stopT = Math.max(s.stopT, 0.07); s.cameras.main.shake(260, 0.014);
-    burst(s, 'heavy-cleave', p.x, p.y - 34, { scale: cap(1.1), flip, speed: 1.8, ms: 300, depth: 7.35 })?.setOrigin(0.46, 0.62);
-    pfx(s, 'blade_cleave', p.x - Math.cos(dir) * 40, p.y - 30, { w: 140 * cap(1.15), ms: 320, flip, ...veil(s, p.x, p.y, 7.3) });
-    // 시트의 착탄점은 원점에서 앞쪽으로 폭의 0.15
-    const w = 139 * cap(1.1);
-    pfx(s, 'thunder_smash', p.x - side * w * 0.15, p.y, { w, ms: 460, flip, ...veil(s, p.x, p.y, 7.28) });
+    const flash = s.add.circle(p.x, p.y, 70, 0xfff0b8, 0.75).setDepth(7.3).setScale(0.4, 0.4 * GROUND_SQUASH);
+    s.tweens.add({ targets: flash, scaleX: 1.5, scaleY: 1.5 * GROUND_SQUASH, alpha: 0, duration: 130, onComplete: () => flash.destroy() });
     pfx(s, 'ground_slam', p.x, p.y, { w: 192 * cap(1.15), ms: 520, depth: DEPTH_GROUND_FX + 0.2, alpha: 0.8 });
     // 넓고 얇게 누운 지면 균열
     pfx(s, 'thunder_quake', p.x, p.y, { w: 250 * cap(1.2), ms: 900, flip, depth: DEPTH_GROUND_FX + 0.3 });
@@ -824,5 +852,42 @@ export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: numbe
     s.later(0.13 + bolts * 0.045, () => {
       for (const f of insideFoot(s, p.x, p.y, R * 1.3)) { const a = Math.atan2(footY(f) - p.y, f.x - p.x); knock(f, Math.cos(a), Math.sin(a), 0.3, 520); }
     });
+  });
+}
+
+/** 강기 대도: 등 뒤 상공에서 형상화 → 호를 그리며 내려찍기(착탄 = charge) → 0.18초 박힘 → 소멸 */
+function dadao(s: Battle, size: number, flip: boolean, charge: number) {
+  if (!s.textures.exists('vfx_thunder_dadao')) return;
+  // 원본 도트의 손잡이 위치와 칼날 축 각도
+  const PX = 0.146, PY = 0.181, AXIS = Phaser.Math.DegToRad(38.6), SWING = 0.09, rad = Phaser.Math.DegToRad;
+  const turn = (a: number) => (flip ? -1 : 1) * (a - AXIS), side = flip ? -1 : 1;
+  const make = (alpha: number) => s.add.image(0, 0, 'vfx_thunder_dadao').setOrigin(flip ? 1 - PX : PX, PY).setFlipX(flip).setScale(size).setAlpha(alpha).setDepth(7.4);
+  const sword = make(0.25), st = { a: rad(-80), lift: 20 };
+  const place = (o: Phaser.GameObjects.Image) => o.setPosition(s.hero.x - side * 10, s.hero.y - st.lift).setRotation(turn(st.a));
+  place(sword);
+  s.tweens.add({ targets: sword, alpha: 0.95, duration: (charge - SWING) * 1000 });
+  s.tweens.add({ targets: st, a: rad(-125), lift: 44, duration: (charge - SWING) * 1000, ease: 'Sine.easeOut', onUpdate: () => place(sword) });
+  s.later(charge - SWING, () => {
+    let last = st.a;
+    s.tweens.add({ targets: st, a: rad(32), lift: 22, duration: SWING * 1000, ease: 'Quad.easeIn',
+      onUpdate: () => {
+        place(sword);
+        if (st.a - last < 0.35) return;
+        last = st.a;
+        const echo = place(make(0.4)).setTint(0xffb040).setDepth(7.35);
+        s.tweens.add({ targets: echo, alpha: 0, duration: 200, onComplete: () => echo.destroy() });
+      },
+      onComplete: () => {
+        // 날 끝 궤적을 따라 남는 황금·적동 호
+        const from = flip ? Math.PI - rad(32) : rad(-125), to = flip ? Math.PI + rad(125) : rad(32);
+        const arc = s.add.graphics().setPosition(sword.x, sword.y).setDepth(7.33);
+        for (const [w, color, r] of [[16, 0xa04a20, 205], [8, 0xffb830, 225], [2.5, 0xfff6d0, 238]]) arc.lineStyle(w, color, 0.85).beginPath().arc(0, 0, r * size, from, to).strokePath();
+        s.tweens.add({ targets: arc, alpha: 0, duration: 220, onComplete: () => arc.destroy() });
+        s.later(0.18, () => {
+          if (!sword.active) return;
+          scatter(s, sword.x + side * 150 * size, sword.y + 100 * size, [0xffc830, 0xc0703a, 0xfff0b8], 14, 80, 320);
+          s.tweens.add({ targets: sword, alpha: 0, duration: 180, onComplete: () => sword.destroy() });
+        });
+      } });
   });
 }

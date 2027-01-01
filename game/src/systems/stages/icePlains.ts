@@ -1,4 +1,5 @@
 // 4지역 북해 빙원: 눈보라 · 한기 · 빙원 화로 · 한서불침
+import { guardOf } from '../combat/buffs';
 import Phaser from 'phaser';
 import D from '../../data/game.json';
 import STAGES from '../../data/stages.json';
@@ -192,6 +193,7 @@ export function updateIce(s: Battle, dt: number) {
 }
 
 function frostDamage(s: Battle, amount: number) {
+  amount *= 1 - guardOf(s, s.hero.y + HERO_FOOT);
   s.hp -= amount; sfx('hurt');
   const t = s.add.text(s.hero.x, s.hero.y - 30, `${Math.max(1, Math.round(amount))}`, { fontFamily: FONT, resolution: view.res, fontSize: '15px', color: '#7cc8ff', stroke: '#06223f', strokeThickness: 3 }).setOrigin(0.5).setDepth(10);
   s.tweens.add({ targets: t, y: t.y - 18, alpha: 0, duration: 500, onComplete: () => t.destroy() });

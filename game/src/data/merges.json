@@ -265,15 +265,15 @@
  {
   "id": "bagua_array",
   "sect": "제갈세가",
-  "category": "광역",
+  "category": "궁극기",
   "name": "기문팔괘진",
   "mats": [
    "array_talisman",
    "lotus_array"
   ],
-  "desc": "팔괘 진법 전개(둔화) → 8방위 연쇄 옥청 돌풍",
-  "damage": 40,
-  "cooldown": 5.0,
+  "desc": "팔괘 진법 전개(둔화) → 돌풍·낙뢰·지맥 가시 · 진 안에서 받는 피해 -6~20%",
+  "damage": 60,
+  "cooldown": 7.5,
   "range": 240,
   "radius": 242,
   "count": 4,
@@ -281,7 +281,8 @@
   "max": 8,
   "countName": "폭격",
   "unit": "회",
-  "scrollCost": 1
+  "scrollCost": 1,
+  "ultimate": true
  },
  {
   "id": "thunder_blade",

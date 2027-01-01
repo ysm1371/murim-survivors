@@ -38,7 +38,7 @@ import { HERO_R, type Field } from '../systems/obstacles';
 import { getStageHook, type Ice, type StageHook } from '../systems/stages/registry';
 import { dash } from '../systems/combat/dash';
 import { frostGuard, passiveValue, siphon, syncFrost } from '../systems/combat/passives';
-import { buffMods, updateBuffs, type SkillBuff } from '../systems/combat/buffs';
+import { buffMods, guardOf, updateBuffs, type SkillBuff } from '../systems/combat/buffs';
 import { drawMarks, type Mark } from '../systems/telegraph';
 import { uniques } from '../systems/items';
 import { load } from '../systems/save';
@@ -249,7 +249,7 @@ export default class Battle extends Phaser.Scene {
     sfx('hurt');
     // 개별 상한은 종결 상한보다 낮아지지 않음
     const lim = cap !== undefined ? Math.max(hitCap(this.time_), cap) : hitCap(this.time_);
-    this.hp -= Math.min(this.stats.hp * lim, amount * (1 - Math.min(D.player.maxDR, this.passive('iron_shirt')) * (1 - pierce)));
+    this.hp -= Math.min(this.stats.hp * lim, amount * (1 - Math.min(D.player.maxDR, this.passive('iron_shirt')) * (1 - pierce)) * (1 - guardOf(this, this.hero.y + HERO_FOOT)));
     this.invuln = D.player.invuln; this.hurtT = 0.25; this.blink = D.player.invuln;
     this.cameras.main.shake(80, 0.006);
     onHurt(this);

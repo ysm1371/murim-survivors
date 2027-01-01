@@ -1,5 +1,6 @@
 // 고정 쿨 버프 무공: 지속(on) → 공백(off) 상태와 보정치 집계
 import type Battle from '../../scenes/Battle';
+import { HERO_FOOT } from '../ground';
 
 export interface SkillBuff { on: number; off: number; level: number }
 
@@ -42,12 +43,25 @@ export function buffMods(s: Battle) {
   return m;
 }
 
+/** 기문팔괘진 수호 영역. 씬이 재시작되면 버림 */
+const guards = new WeakMap<Battle, { x: number; y: number; r: number; until: number; dr: number }[]>();
+export function addGuard(s: Battle, x: number, y: number, r: number, sec: number, dr: number) {
+  if (!guards.has(s)) s.events.once('shutdown', () => guards.delete(s));
+  guards.set(s, [...(guards.get(s) ?? []).filter(g => g.until > s.time_), { x, y, r, until: s.time_ + sec, dr }]);
+}
+/** 주인공 발밑이 진 안이면 피해 감소율(0~0.2). footY는 주인공 발밑 y */
+export function guardOf(s: Battle, footY: number) {
+  return Math.max(0, ...(guards.get(s) ?? []).filter(g => g.until > s.time_ && Math.hypot(s.hero.x - g.x, footY - g.y) <= g.r).map(g => g.dr));
+}
+
 /** HUD 상태 글자 */
 export function buffStatus(s: Battle): string {
-  return ([['cheonsal_aura', '천살'], ['eight_gates', '파천']] as const).flatMap(([id, name]) => {
+  const dr = guardOf(s, s.hero.y + HERO_FOOT);
+  const guard = dr > 0 ? [`옥청 수호 -${Math.round(dr * 100)}%`] : [];
+  return [...guard, ...([['cheonsal_aura', '천살'], ['eight_gates', '파천']] as const).flatMap(([id, name]) => {
     const b = s.skillBuffs[id];
     if (b?.on > 0) return [`${name} ${Math.ceil(b.on)}초`];
     if (b?.off > 0) return [`${name} 공백 ${Math.ceil(b.off)}초`];
     return [];
-  }).join(' · ');
+  })].join(' · ');
 }

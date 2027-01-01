@@ -108,8 +108,11 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), ex = x + c * len, ey = y + v * len;
   const head = s.add.image(x, y, 'vfx_ice_dragon').setRotation(a).setFlipY(c < 0).setDepth(7).setScale(w / 40);
   let step = 0;
+  const body = iceBody(s, head, a, x, y, w);
+  iceTrail(s, x, y + HERO_FOOT, c, v, len, w);
   s.tweens.add({ targets: head, x: ex, y: ey, duration: 340, ease: 'Quad.easeOut',
     onUpdate: () => {
+      body.move();
       const wave = Math.sin(step * 1.1) * w * 0.24, bx = head.x - c * w * 0.55 - v * wave, by = head.y - v * w * 0.55 + c * wave;
       if (step % 2 === 0) ghost(s, head, 0x8fd8ff, 0.45, 220);
       // 몸통 파동: 물결치며 남는 냉기 덩어리
@@ -123,7 +126,10 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
       }
       step++;
     },
-    onComplete: () => s.tweens.add({ targets: head, alpha: 0, duration: 180, onComplete: () => head.destroy() }) });
+    onComplete: () => {
+      s.tweens.add({ targets: head, alpha: 0, duration: 180, onComplete: () => head.destroy() });
+      s.tweens.add({ targets: body.parts, alpha: 0, delay: 80, duration: 220, onComplete: () => body.parts.forEach(p => p.destroy()) });
+    } });
   for (const f of foes(s)) {
     const dx = f.x - x, dy = bodyY(f) - y, along = dx * c + dy * v;
     if (along >= 0 && along <= len + 12 && Math.abs(dy * c - dx * v) <= w / 2 + 10) { f.setData('chill', 2.5); hit(s, f, dmg, 'ice_dragon'); }
@@ -147,6 +153,55 @@ function dragon(s: Battle, a: number, dmg: number, len: number, w: number, spike
         burst(s, 'frost-nova', qx, qy, { scale: w / 170, from: 6, speed: 2.2, ms: 520, depth: depthAt(qy) + 0.01 });
       }
       for (const f of areaFoot(s, qx, qy, w * 0.5 / s.stats.area)) if (!broken.has(f)) { broken.add(f); f.setData({ freeze: 1.3, chill: 2.8 }); hit(s, f, dmg * 0.7, 'ice_dragon'); }
+    });
+  }
+}
+/** S자로 꿈틀대는 빙룡 몸통 10마디 + 갈기 + 가늘어지는 꼬리 */
+function iceBody(s: Battle, head: Phaser.GameObjects.Image, a: number, x0: number, y0: number, w: number) {
+  const N = 10, c = Math.cos(a), v = Math.sin(a), gap = w * 0.3;
+  const parts = Array.from({ length: N }, (_, i) => {
+    const r = w * (0.27 - 0.018 * i), g = s.add.graphics().setDepth(6.95 - i * 0.01).setVisible(false);
+    // 갈기(등지느러미) → 몸통 → 배 비늘. 로컬 +x가 머리 방향
+    g.fillStyle(0xe4f8ff, 0.95).fillTriangle(r * 0.5, -r * 0.6, -r * 1.3, -r * 1.5, -r * 0.4, -r * 0.5).fillTriangle(r * 0.5, r * 0.6, -r * 1.3, r * 1.5, -r * 0.4, r * 0.5);
+    g.fillStyle(0x24598f, 1).fillEllipse(0, 0, r * 2.5, r * 2).fillStyle(0x6cb8f0, 1).fillEllipse(r * 0.15, 0, r * 2, r * 1.45).fillStyle(0xbfeaff, 1).fillEllipse(r * 0.3, 0, r * 1.1, r * 0.7);
+    if (i === N - 1) g.fillStyle(0x6cb8f0, 0.95).fillTriangle(0, 0, -r * 4.5, -r * 2, -r * 2.5, 0).fillTriangle(0, 0, -r * 4.5, r * 2, -r * 2.5, 0);
+    return g;
+  });
+  let tick = 0;
+  const move = () => {
+    const gone = (head.x - x0) * c + (head.y - y0) * v;
+    tick++;
+    parts.forEach((g, i) => {
+      const d = gone - gap * (i + 1.2);
+      if (d < 0) return;
+      const at = (q: number) => Math.sin(q / (w * 0.62)) * w * 0.28 * Math.min(1, 0.35 + i * 0.16);
+      const off = at(d), slope = at(d + 6) - off;
+      g.setVisible(true).setPosition(x0 + c * d - v * off, y0 + v * d + c * off).setRotation(a + Math.atan2(slope, 6));
+      if ((tick + i) % 5 === 0) px(s, g.x, g.y, i % 2 ? 0xffffff : 0xbfeaff, -c * 14, 10, 300, 3)?.setAngle(45);
+    });
+  };
+  return { parts, move };
+}
+/** 지나간 경로를 42px 간격으로 따라 솟아올라 터지는 빙정 가시 (연출 전용) */
+function iceTrail(s: Battle, x: number, fy: number, c: number, v: number, len: number, w: number) {
+  const STEP = 42, k = w / 68;
+  for (let n = 1; n * STEP <= len; n++) {
+    const d = n * STEP, qx = x + c * d, qy = fy + v * d;
+    // 머리 트윈(0.34초, Quad.easeOut)이 지나간 시각 + 0.05초
+    s.later(0.34 * (1 - Math.sqrt(1 - d / len)) + 0.05, () => {
+      const g = take(s, 'ghost', () => s.add.graphics().setPosition(qx, qy).setDepth(depthAt(qy)));
+      if (!g) return;
+      for (const [dx, h, half] of [[-13, 26, 6], [13, 30, 6], [0, 48, 9]]) {
+        g.fillStyle(0x3f8fd0, 0.95).fillTriangle((dx - half) * k, 0, (dx + half) * k, 0, dx * 1.5 * k, -h * k)
+          .fillStyle(0xe4f8ff, 0.95).fillTriangle((dx - half * 0.4) * k, 0, (dx + half * 0.2) * k, 0, dx * 1.5 * k, -h * k);
+      }
+      g.setScale(1, 0);
+      s.tweens.add({ targets: g, scaleY: 1, duration: 90, ease: 'Back.easeOut' });
+      if (n % 3 === 1) sfx('ice_shatter');
+      s.later(0.24, () => {
+        for (let i = 0; i < 5; i++) shard(s, qx + Phaser.Math.Between(-18, 18) * k, qy - Phaser.Math.Between(6, 36) * k, Phaser.Math.Between(7, 13), 6.7, 320);
+        s.tweens.add({ targets: g, alpha: 0, scaleX: 1.35, duration: 140, onComplete: () => g.destroy() });
+      });
     });
   }
 }
@@ -355,6 +410,21 @@ function cheonsalBurst(s: Battle, x: number, fy: number, r: number) {
   }
   s.cameras.main.shake(130, 0.006);
 }
+/** 발동 전 응축: 수축 링과 창천·왕금 입자가 주인공(이동을 따라감)에게 빨려 듦 */
+function gather(s: Battle, r: number, sec: number) {
+  sfx('hw_charge');
+  const ring = s.add.graphics().lineStyle(2, 0x48c8ff, 0.95).strokeCircle(0, 0, r * 0.75).lineStyle(1, 0xffd35a, 0.95).strokeCircle(0, 0, r * 0.68);
+  const box = s.add.container(s.hero.x, s.hero.y + HERO_FOOT, [ring]).setScale(1, GROUND_SQUASH).setDepth(DEPTH_GROUND_FX + 0.4);
+  const dots = Array.from({ length: 24 }, (_, i) => s.add.rectangle(0, 0, 3 + i % 2, 3 + i % 2, i % 2 ? 0xffd35a : 0x48c8ff).setDepth(6.4));
+  const t = { v: 0 };
+  s.tweens.add({ targets: t, v: 1, duration: sec * 1000, ease: 'Quad.easeIn',
+    onUpdate: () => {
+      const hx = s.hero.x, hy = s.hero.y + HERO_FOOT, k = 1 - t.v;
+      box.setPosition(hx, hy).setScale(0.08 + k * 0.92, (0.08 + k * 0.92) * GROUND_SQUASH);
+      dots.forEach((p, i) => { const a = i * 2.39996, d = (r * 0.35 + (i % 5) * r * 0.1) * k; p.setPosition(hx + Math.cos(a) * d, hy - 8 + Math.sin(a) * d * GROUND_SQUASH); });
+    },
+    onComplete: () => { box.destroy(); dots.forEach(p => p.destroy()); } });
+}
 /** 팔문둔갑·파천 발동 (0.28초): 얇은 청금 역장 파동 + 가벼운 먼지 + 짧은 8방위 기류 틱. 모두 주인공 아래 depth */
 function gatesBurst(s: Battle, x: number, fy: number, r: number) {
   sfx('wind_kick');
@@ -367,7 +437,7 @@ function gatesBurst(s: Battle, x: number, fy: number, r: number) {
   }
   s.cameras.main.shake(80, 0.0025);
 }
-/** 버프 지속 표시. 씬·버프마다 하나만 만들고 스스로 따라다님. 천살: 발밑 윤곽 + 불씨 / 팔문: 은은한 청금 도트만 */
+/** 버프 지속 표시. 씬·버프마다 하나만 만들고 스스로 따라다님. 천살: 발밑 윤곽 + 불씨 / 팔문: 같은 크기의 청금 윤곽 + 기류 */
 const buffRings = new WeakMap<Battle, Set<string>>();
 function buffTrail(s: Battle, id: string) {
   const made = buffRings.get(s) ?? new Set<string>();
@@ -375,9 +445,9 @@ function buffTrail(s: Battle, id: string) {
   buffRings.set(s, made.add(id));
   const red = id === 'cheonsal_aura';
   let g: Phaser.GameObjects.Graphics | undefined, box: Phaser.GameObjects.Container | undefined;
-  if (red) {
+  {
     g = s.add.graphics();
-    for (const [color, rx, from] of [[0x8a0c24, 19, 0], [0xc02038, 24, Math.PI]] as const) {
+    for (const [color, rx, from] of (red ? [[0x8a0c24, 19, 0], [0xc02038, 24, Math.PI]] : [[0x2a9ce8, 19, 0], [0xffd35a, 24, Math.PI]]) as [number, number, number][]) {
       g.lineStyle(1.5, color, 0.85);
       for (const off of [0, Math.PI]) g.beginPath().arc(0, 0, rx, from + off, from + off + 2.2).strokePath();
     }
@@ -387,10 +457,10 @@ function buffTrail(s: Battle, id: string) {
   const follow = () => {
     const on = (s.skillBuffs[id]?.on ?? 0) > 0;
     if (on && s.time_ >= next) {
-      next = s.time_ + (red ? 0.11 : 0.16); n++;
+      next = s.time_ + 0.11; n++;
       const a = n * 2.39996, x = s.hero.x + Math.cos(a) * 22, y = s.hero.y + HERO_FOOT + Math.sin(a) * 22 * GROUND_SQUASH;
       const color = red ? (n % 2 ? 0xc01830 : 0x5a0614) : (n % 2 ? 0x8fe0ff : 0xffe08a);
-      px(s, x, y, color, Math.sin(a * 3) * 6, -(red ? 26 : 18), 480, red ? 2 + n % 2 : 2)?.setDepth(DEPTH_GROUND_FX + 0.4);
+      px(s, x, y, color, Math.sin(a * 3) * 6, -26, 480, 2 + n % 2)?.setDepth(DEPTH_GROUND_FX + 0.4);
     }
     box?.setPosition(s.hero.x, s.hero.y + HERO_FOOT).setVisible(on);
     if (g) g.rotation = -2 * s.time_;
@@ -717,10 +787,14 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
   if (id === 'cheonsal_aura' || id === 'eight_gates') {
     triggerSkillBuff(s, id, o.level, m.cooldown);
     const x = h.x, fy = h.y + HERO_FOOT, r = m.radius! * s.stats.area;
-    (id === 'cheonsal_aura' ? cheonsalBurst : gatesBurst)(s, x, fy, r);
-    for (const f of areaFoot(s, x, fy, m.radius!)) {
-      blastAway(f, Math.atan2(footY(f) - fy, f.x - x)); hit(s, f, dmg, id);
-    }
+    const blast = (x: number, fy: number) => {
+      (id === 'cheonsal_aura' ? cheonsalBurst : gatesBurst)(s, x, fy, r);
+      for (const f of areaFoot(s, x, fy, m.radius!)) {
+        blastAway(f, Math.atan2(footY(f) - fy, f.x - x)); hit(s, f, dmg, id);
+      }
+    };
+    if (id === 'cheonsal_aura') blast(x, fy);
+    else { gather(s, r, 0.18); s.later(0.18, () => blast(s.hero.x, s.hero.y + HERO_FOOT)); }
     return true;
   }
   const manual = s.controls.manual, target = nearest(s, range);
