@@ -881,7 +881,7 @@ export function baguaArray(s: Battle, dmg: number, scale: number, blasts: number
 /** 혼원벽력도: 0.25초 기 모으기(이동 가능) → 전방 단발 강타 → 연쇄 낙뢰. 레벨이 오를수록 위력·범위·낙뢰 수 증가 */
 export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: number, dir: number, x: number, y: number, level: number) {
   const tier = level >= 6 ? 2 : level >= 3 ? 1 : 0, mult = MERGES.find(m => m.id === 'thunder_blade')!.slam![tier];
-  const R = radiusOf('thunder_blade') * scale * [1, 1.08, 1.16][tier], flip = Math.cos(dir) < 0, side = flip ? -1 : 1;
+  const R = radiusOf('thunder_blade') * scale * [1, 1.04, 1.08][tier], flip = Math.cos(dir) < 0, side = flip ? -1 : 1;
   // 대도는 확대하지 않고 네이티브 비율(0.95~1.15)로만 출력
   const z = Phaser.Math.Clamp(scale, 1, 1.15) * [1, 1.05, 1.12][tier], cap = (k: number) => Math.min(1.3, k * z);
   const CHARGE = 0.31; // 0.22초 치켜듦 + 0.09초 내려찍기

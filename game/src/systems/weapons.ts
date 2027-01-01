@@ -200,9 +200,10 @@ function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
 /** 혈해멸절도: 기점 X자 혈참 → 직선 혈선 + 난폭 사선 연참 → 직선 연쇄 혈구 폭발(70%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number, level: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
-  // X자 혈참은 근~중거리만
+  // X자 혈참 판정은 근~중거리만
   const slashR = Math.min(R * 0.48, 195);
-  const mx = x + c * slashR * 0.52, my = y + v * slashR * 0.52;
+  // X 교차 중심: 캐릭터 바로 앞 상체 높이
+  const vx = x + c * 36, vy = y + v * 36 - 2;
   // 시전당 회복: 첫 적중 1.5%(내부 쿨 2초) + 같은 시전 5명 이상 적중 시 0.5%
   const hitFoes = new Set<Sprite>();
   let baseHealed = false, bonusHealed = false;
@@ -218,12 +219,11 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
   };
   const slashed = new Set<Sprite>();
-  const xw = slashR * 1.15;
-  [0, 0.075].forEach((at, n) => s.later(at, () => {
+  // 단일 X시트 1회. 좌측 조준은 상하 반전(시트 원점 y=0.5라 교차점은 그대로)
+  pfx(s, 'blood_x', vx, vy, { w: 132 * s.stats.area, rot: a, ms: 260, depth: 6.55 })?.setFlipY(Math.cos(a) < 0);
+  [0, 0.075].forEach(at => s.later(at, () => {
     sfx('blood_slash');
-    // 곡선 도 X자: 1획과 좌우 반전한 2획이 (mx, my)에서 교차
-    pfx(s, n ? 'blood_x2' : 'blood_x1', mx, my, { w: xw, h: xw * 0.42, rot: a + (n ? -0.56 : 0.56), flip: !!n, ms: 210, depth: 6.55 });
-    for (let j = 0; j < 4; j++) px(s, mx, my, j % 2 ? 0xff6870 : 0x8f0a1c, Phaser.Math.Between(-26, 26), Phaser.Math.Between(-22, 12), 200, 2);
+    for (let j = 0; j < 4; j++) px(s, vx, vy, j % 2 ? 0xff6870 : 0x8f0a1c, Phaser.Math.Between(-26, 26), Phaser.Math.Between(-22, 12), 200, 2);
     s.cameras.main.shake(80, 0.004);
     for (const f of foes(s)) {
       const d = dist(x, y, f.x, bodyY(f));

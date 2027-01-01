@@ -517,3 +517,4 @@
 - `vfx-blood-sea-slash-02` (v1.5.19): 혈해 pfx_blood_reap/sweep/spin 3시트 삭제, 기점 X자 혈참 + 직선 1/2/3줄(Lv1/3/6) + 초박형 사선 연참 7/10/14회로 개편, 혈폭발 유지. check-assets 통과, tsc·build·실기기 미확인
 - `docs-sync-v31` (v1.5.19, 2027-01-01): 문서만 현행화 — `master.md` v3.1(현재 스펙·5단계 로드맵·설계 제약), `lore.md` 현재 설정 반영, `CLAUDE.md` 통합 VFX 팩 규약. 코드·데이터·에셋 변경 없음, tsc·build 미실행
 - `vfx-thunder-blood-polish-01` (v1.5.20): 혼원벽력도 연쇄 낙뢰 360° 섹터 균등 분포, 혈해멸절도 기점 X자를 곡선 도 시트(pfx_blood_x1/x2)로 교체, 사선 베기 길이·두께·유지 확대. 데미지·판정 범위·쿨타임 유지. check-assets·구문 확인 통과, tsc·build·실기기 미확인
+- `vfx-thunder-blood-fix-02` (v1.5.21): 혼원벽력도 radius 169→145·티어 배율 1/1.04/1.08, 혈해 기점 X자를 단일 시트 pfx_blood_x(캐릭터 앞 36px 상체 높이, 좌향 상하 반전)로 교체하고 x1/x2 삭제. 타격 판정 유지. check-assets·구문 확인 통과, tsc·build·실기기 미확인
