@@ -101,7 +101,7 @@ export default class Cave extends Menu {
     this.panel(w / 2, top + 40, bw, 80, 0x171a1f, GOLD);
     this.label(w / 2, top + 12, '경지 해방 효과', 12, '#ffe28a');
     this.label(w / 2, top + 30, `보유 스킬 레벨 +${plus} (무공 만렙 ${activeMaxLevel(s.realm)} · 심법 만렙 5 · 합성 조건 Lv.${mergeLevelOf(s.realm)})${realmLuck(s.realm) > 0 ? ` · 운 +${Math.round(realmLuck(s.realm) * 100)}%` : ''}`, 11);
-    this.label(w / 2, top + 47, `비급 벤 슬롯: 사용 ${s.banned.length} / 최대 ${banLimit(s.realm)} (경지 해방 +${banLimit(s.realm) - META.ban.max})`, 11);
+    this.label(w / 2, top + 47, `비급 벤 슬롯: 사용 ${s.banned.length} / 최대 ${banLimit(s.realm, s.reincarnations)} (경지 해방 +${banLimit(s.realm, s.reincarnations) - META.ban.max})`, 11);
     this.label(w / 2, top + 64, next, 10, '#8fe3a0');
     let y = top + 86;
     META.traits.forEach((branch, b) => {

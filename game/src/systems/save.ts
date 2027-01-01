@@ -22,7 +22,7 @@ const KEY = 'murim-survivors-save';
 
 export const BIG_REALMS = [4, 7, 10, 13, 16, 19, 22, 24];
 /** 비급 벤 슬롯: 기본 2 + 경지 해방. 카드가 고갈되지 않게 (기초 무공 수 - 3)으로 제한 */
-export const banLimit = (realm: number) => Math.min(META.ban.max + META.ban.realms.filter(r => realm >= r).length, SKILLS.length - 3);
+export const banLimit = (realm: number, reinc = 0) => Math.min(META.ban.max + META.ban.realms.filter(r => (reinc > 0 ? META.realm.max : realm) >= r).length, SKILLS.length - 3);
 /** 특성 포인트 총량은 기록에서 계산 → 기존 세이브도 자동 소급 */
 export function earnedPoints(x: { realm: number; cleared: unknown[]; quests: any; mastery: any; karma?: number }) {
   const tiers = META.mastery.tiers;
@@ -75,7 +75,7 @@ function sanitize(raw: unknown): Save {
   }
   const bounties = list(r.bounties).map(obj).map(b => ({ id: String(b.id), n: int(b.n) }))
     .filter((b, i, all) => QUESTS.bounties.some(d => d.id === b.id) && all.findIndex(x => x.id === b.id) === i).slice(0, 3);
-  const banned = [...new Set(strings(r.banned))].filter(id => id !== 'samjae' && SKILLS.some(k => k.id === id)).slice(0, banLimit(int(r.reincarnations) ? META.realm.max : realm));
+  const banned = [...new Set(strings(r.banned))].filter(id => id !== 'samjae' && SKILLS.some(k => k.id === id)).slice(0, banLimit(realm, int(r.reincarnations)));
   return { version: 1, saveVersion: 5, silver: int(r.silver), stones: int(r.stones), neigong: int(r.neigong), realm, traits,
     mastery: Object.fromEntries(Object.entries(obj(r.mastery)).map(([k, v]) => [k, int(v)])),
     stats, bounties, costumes, equipment, equipped, cleared: strings(r.cleared), suraCleared: strings(r.suraCleared), defeatedBy: strings(r.defeatedBy), ascension: int(r.ascension), reincarnations: int(r.reincarnations), elixirBought: Object.fromEntries(ITEMS.elixirs.map(e => [e.id, int((r.elixirBought as any)?.[e.id])]).filter(([, n]) => n)), karma: int(r.karma), honwondan: Math.min(ITEMS.honwondan.max, int(r.honwondan)),

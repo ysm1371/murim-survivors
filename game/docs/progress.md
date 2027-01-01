@@ -523,3 +523,4 @@
 - `balance-combat-v1524` (v1.5.24): 기본 무공 15종 damage 상향, 혈해 1타 pfx_blood_reap 삭제 후 vfx_slash 3겹 3연참(bloodWaveSlash)으로 교체, 혼원벽력도 넉백 완화, 합성 13종 범위 너프·타겟 사거리 상한·매화 피니시 축소, 비급 확률 상향+8분 10개 페이싱(paceScroll). check-assets·구문 확인, tsc·build·실기기 미확인
 - `balance-meta-v1525` (v1.5.25): 특성 공속 per 0.6→0.75·범위 1→1.2, 비급 밴 해금 경지 4/8/12/16/20/24(최대 10칸), 비급 습득 시 리롤 +1, 영단 가격 증가율 1.20→1.12. check-assets 통과, build·실기기 미확인
 - `fix-combat-stats-01` (v1.5.26): 혈마흡성공 합성 후 필요 처치 수 유지(inheritLv), 신규 카드 희귀도 위력을 강화 기준으로 통일(+0/5/10/20/30%), 합성 강화 쿨타임 미리보기에 boost 반영, 곤륜만검진·유성일섬 화운수갑 시전 카운트 추가
+- `fix-meta-relic-01` (v1.5.27): 환생 후 비급 벤 슬롯 교체 잠김 수정(banLimit에 reinc 반영), 고유 신물 4종 장착 외형 유지(eqMask, 수련장 토글 포함), 축지신행화 빙판 면역 적용. check-assets 통과, tsc·build·실기기 미확인

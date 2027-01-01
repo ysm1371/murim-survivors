@@ -17,15 +17,15 @@ export function archiveView(c: Cave) {
   tabs.forEach(([id, t], i) => c.button(cx + (i - 1) * 110, wide ? 46 : 58, 104, 30, t, () => { c.tab = id; c.redraw(); }, c.tab === id, 13));
   if (c.tab === 'mastery') c.mastery(true);
   else if (c.tab === 'ban') {
-    c.label(cx, wide ? 72 : 90, `벤한 무공은 레벨업 카드에서 제외 · 벤 슬롯 ${s.banned.length}/${banLimit(s.realm)}`, 12);
+    c.label(cx, wide ? 72 : 90, `벤한 무공은 레벨업 카드에서 제외 · 벤 슬롯 ${s.banned.length}/${banLimit(s.realm, s.reincarnations)}`, 12);
     const top = wide ? 118 : 134, step = 70, cw = wide ? 306 : (w - 16) / 2;
     SKILLS.forEach((k, i) => {
       const x = cx + (i % 2 ? 1 : -1) * (cw / 2 + 3), y = top + Math.floor(i / 2) * step, on = s.banned.includes(k.id), locked = k.id === 'samjae';
       c.button(x, y, cw, step - 6, '', () => {
         if (on) s.banned = s.banned.filter(id => id !== k.id);
-        else if (s.banned.length < banLimit(s.realm)) s.banned.push(k.id);
+        else if (s.banned.length < banLimit(s.realm, s.reincarnations)) s.banned.push(k.id);
         persist(); c.redraw();
-      }, !locked && (on || s.banned.length < banLimit(s.realm)), 11);
+      }, !locked && (on || s.banned.length < banLimit(s.realm, s.reincarnations)), 11);
       const left = x - cw / 2 + 32;
       if (on) c.add.rectangle(x, y, cw - 2, step - 8, 0x1c0b0e, 0.94).setStrokeStyle(2.5, 0xb82e2e);
       c.icon(x - cw / 2 + 16, y, k.id, 24);

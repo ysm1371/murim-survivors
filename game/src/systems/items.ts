@@ -22,6 +22,9 @@ export function equipBonus() {
 /** 귀물 이상 장착 시 고유 효과 활성 */
 export const uniques = () => Object.fromEntries(I.slots.map(s => [s.id, (equippedItem(s.id as SlotId)?.grade ?? -1) >= I.uniqueGrade && !equippedItem(s.id as SlotId)?.tpl])) as Record<SlotId, boolean>;
 
+/** 장착 외형 비트(검1·갑2·수갑4·신8): 귀물·신물·고유 신물 모두 반영 */
+export const eqMask = () => (['weapon', 'armor', 'glove', 'boots'] as const).reduce((m, k, i) => m | ((equippedItem(k)?.grade ?? -1) >= I.uniqueGrade ? 1 << i : 0), 0);
+
 /** 저장은 호출한 쪽에서 */
 export function addRandomItem(weights: number[]): Item {
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);

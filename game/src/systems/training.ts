@@ -61,7 +61,8 @@ export function trainingPanel(s: Battle) {
 
   el('h4', '귀물·신물 고유 효과', body);
   const slots = ['weapon', 'armor', 'glove', 'boots'] as const;
-  const reskin = () => { s.heroIdle = skin(`hero_eq_${slots.reduce((m, k, i) => m | (s.uniq[k] ? 1 << i : 0), 0)}`); };
+  const relicIds = ['relic_blood_dao', 'relic_dragon_armor', 'relic_flame_gauntlet', 'relic_wind_boots'];
+  const reskin = () => { s.heroIdle = skin(`hero_eq_${slots.reduce((m, k, i) => m | (s.uniq[k] || s.relic.has(relicIds[i]) ? 1 << i : 0), 0)}`); };
   for (const slot of slots) {
     const name = [...ITEMS.templates].reverse().find(t => t.slot === slot && t.unique)!.name;
     button(row(), name, b => {
@@ -76,6 +77,7 @@ export function trainingPanel(s: Battle) {
     if (on) s.relic.add(id); else s.relic.delete(id);
     if (id === 'relic_flame_gauntlet') gauntletBonus(s, on);
     b.classList.toggle('on', on);
+    reskin();
   });
 
   el('h4', '코스튬 즉시 전환 (저장 안 함)', body);

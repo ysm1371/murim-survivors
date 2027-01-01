@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import STAGES from '../data/stages.json';
 import { radial } from '../systems/atmosphere';
 import { createInput } from '../systems/input';
-import { uniques } from '../systems/items';
+import { eqMask } from '../systems/items';
 import META from '../data/meta.json';
 import { breakCost, realmName } from '../systems/meta';
 import { readyCount, syncQuests } from '../systems/quests';
@@ -73,8 +73,7 @@ export default class Hub extends Phaser.Scene {
       o.setInteractive().on('pointerup', (q: Phaser.Input.Pointer) => { if (!isAnyModalOpen() && q.getDistance() < 10) p.go(); });
       return this.add.text(p.x, flat ? p.y - 44 : p.y - o.displayHeight - 8, p.name, { fontFamily: FONT, resolution: view.res, fontSize: '11px', color: '#fff6dd', backgroundColor: '#14100cdd', padding: { x: 5, y: 2 } }).setOrigin(0.5).setDepth(1500);
     });
-    const e = uniques();
-    this.idle = skin(`hero_eq_${(['weapon', 'armor', 'glove', 'boots'] as const).reduce((m, k, i) => m | (e[k] ? 1 << i : 0), 0)}`);
+    this.idle = skin(`hero_eq_${eqMask()}`);
     this.shade = this.add.graphics().setDepth(-2);
     this.hero = this.add.sprite(last.x, last.y, this.idle);
     this.tag = this.add.text(0, -8, '▼', { fontFamily: FONT, resolution: view.res, fontSize: '14px', color: '#ffe28a', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);

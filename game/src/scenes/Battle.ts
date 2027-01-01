@@ -41,7 +41,7 @@ import { dash } from '../systems/combat/dash';
 import { frostGuard, passiveValue, siphon, syncFrost } from '../systems/combat/passives';
 import { buffMods, guardOf, updateBuffs, type SkillBuff } from '../systems/combat/buffs';
 import { drawMarks, type Mark } from '../systems/telegraph';
-import { uniques } from '../systems/items';
+import { uniques, eqMask } from '../systems/items';
 import { load } from '../systems/save';
 import { collectAll, updateBeacons, updateBoxes, updatePickups, type Pickup } from '../systems/drops';
 import { trainingPanel } from '../systems/training';
@@ -136,7 +136,7 @@ export default class Battle extends Phaser.Scene {
     if (this.training) { this.uniq = { weapon: false, armor: false, glove: false, boots: false }; this.banned.clear(); }
     if (this.relic.has('relic_flame_gauntlet')) gauntletBonus(this, true);
     // 귀물·신물 장착 조합(검1·갑2·수갑4·신8)에 맞는 외형
-    this.heroIdle = skin(`hero_eq_${(['weapon', 'armor', 'glove', 'boots'] as const).reduce((m, k, i) => m | (this.uniq[k] ? 1 << i : 0), 0)}`);
+    this.heroIdle = skin(`hero_eq_${this.training ? 0 : eqMask()}`);
     this.hurtT = 0;
     Object.assign(this, { atkT: 0, stopT: 0, impactAt: 0, pool: newPool() });
     this.controls.move.set(0, 0); this.controls.manual = false;
@@ -388,7 +388,7 @@ export default class Battle extends Phaser.Scene {
     // 평지는 관성 없음. 진한 빙판(답설무흔화 미착용)에서만 직전 속도가 서서히 감쇠
     let vx = c.move.x * run, vy = c.move.y * run;
     const g = this.glide;
-    if (this.stageHook?.slick(this) && !this.uniq.boots && this.lunge.t <= 0 && this.dashT <= 0) {
+    if (this.stageHook?.slick(this) && !this.uniq.boots && !this.relic.has('relic_wind_boots') && this.lunge.t <= 0 && this.dashT <= 0) {
       const k = Math.min(1, 4.5 * dt);
       g.x += (vx - g.x) * k; g.y += (vy - g.y) * k; vx = g.x; vy = g.y;
       if ((g.spark -= dt) <= 0 && Math.hypot(vx, vy) > 25) {
