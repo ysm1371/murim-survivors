@@ -197,10 +197,6 @@ function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
     s.tweens.add({ targets: o.setScale(0.35), scale: 1.25, duration: ms, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
   }
 }
-/** 혈해멸절도 근접 혈참 한 획: 예리한 대각선 일섬 */
-function cleave(s: Battle, x: number, y: number, rot: number, len: number) {
-  cleaveLine(s, x, y, rot, len, [[13, 0x1a0006, 0.95], [8, 0xc80e26, 1], [2.6, 0xffc8b8, 1]], { peak: 0.6, hold: 80, ms: 180, depth: 6.5 });
-}
 /** 혈해멸절도: 기점 X자 혈참 → 직선 혈선 + 난폭 사선 연참 → 직선 연쇄 혈구 폭발(70%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number, level: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
@@ -222,9 +218,12 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
   };
   const slashed = new Set<Sprite>();
-  [0, 0.08].forEach((at, n) => s.later(at, () => {
+  const xw = slashR * 1.15;
+  [0, 0.075].forEach((at, n) => s.later(at, () => {
     sfx('blood_slash');
-    cleave(s, mx, my, a + (n ? -0.7 : 0.7), slashR * 1.5);
+    // 곡선 도 X자: 1획과 좌우 반전한 2획이 (mx, my)에서 교차
+    pfx(s, n ? 'blood_x2' : 'blood_x1', mx, my, { w: xw, h: xw * 0.42, rot: a + (n ? -0.56 : 0.56), flip: !!n, ms: 210, depth: 6.55 });
+    for (let j = 0; j < 4; j++) px(s, mx, my, j % 2 ? 0xff6870 : 0x8f0a1c, Phaser.Math.Between(-26, 26), Phaser.Math.Between(-22, 12), 200, 2);
     s.cameras.main.shake(80, 0.004);
     for (const f of foes(s)) {
       const d = dist(x, y, f.x, bodyY(f));
@@ -255,12 +254,12 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     for (const f of foes(s)) if (inLine(f, lat, len)) rend(f, lat === 0);
   });
   // 혈선을 따라 파바바밧 긁고 지나가는 초박형 사선 베기
-  const slashes = level >= 6 ? 14 : level >= 3 ? 10 : 7, jitter = lines.length === 1 ? 12 : 26;
+  const slashes = level >= 6 ? 14 : level >= 3 ? 10 : 7, jitter = lines.length === 1 ? 16 : 34;
   for (let i = 0; i < slashes; i++) s.later(0.2 + i * 0.024, () => {
     const d = 42 + (reach - 42) * (i / (slashes - 1)), lat = Phaser.Math.Between(-jitter, jitter);
     const sx = x + c * d - v * lat, sy = fy + v * d + c * lat;
     const rot = a + (i % 2 ? 1 : -1) * Phaser.Math.DegToRad(Phaser.Math.Between(32, 74));
-    cleaveLine(s, sx, sy, rot, Phaser.Math.Between(48, 86), [[3.2, 0x2a0208, 0.92], [1.8, 0xe0182c, 1], [0.9, 0xffe4dc, 1]], { peak: 0.5, hold: 45, ms: 130, depth: 6.75 });
+    cleaveLine(s, sx, sy, rot, Phaser.Math.Between(74, 124), [[5.0, 0x1a0006, 0.95], [2.8, 0xe0182c, 1], [1.3, 0xffd8d0, 1]], { peak: 0.5, hold: 75, ms: 170, depth: 6.75 });
     if (i % 3 === 1) for (let j = 0, n = 2 + (i % 2); j < n; j++) {
       px(s, sx, sy, j % 2 ? 0xe82438 : 0x6b0816, Phaser.Math.Between(-22, 22), Phaser.Math.Between(-20, 8), 240, 3);
     }

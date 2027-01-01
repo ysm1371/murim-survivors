@@ -928,10 +928,14 @@ export function thunderBlade(s: Battle, dmg: number, scale: number, bolts: numbe
     debris(s, p.x, p.y, 20, R);
     for (const f of insideFoot(s, p.x, p.y, R)) hit(s, f, dmg * mult, 'thunder_blade');
 
-    // 3) 연쇄 낙뢰. [거리(R 비율), 조준 방향 기준 각도]
-    const SPOT = [[0, 0], [0.9, -0.5], [0.45, 1.3], [0.95, 0.45], [0.5, -1.6], [0.85, 1.1], [0.25, 2.6], [0.4, -0.6], [0.3, -2.6], [0.35, 0.3]];
+    // 3) 연쇄 낙뢰: 첫 발은 중심 부근, 나머지는 360°를 등분한 섹터에 한 발씩 (안/바깥 링 교대)
+    const n = bolts - 1, order = Phaser.Utils.Array.Shuffle(Array.from({ length: n }, (_, i) => i));
+    const spots = [[0.08, dir + Phaser.Math.FloatBetween(-0.6, 0.6)], ...order.map(i => [
+      i % 2 ? Phaser.Math.FloatBetween(0.70, 0.86) : Phaser.Math.FloatBetween(0.42, 0.56),
+      dir + (i + 0.5) * Math.PI * 2 / n + Phaser.Math.FloatBetween(-0.25, 0.25),
+    ])];
     for (let j = 0; j < bolts; j++) s.later(0.09 + j * 0.045, () => {
-      const [q, off] = SPOT[j % SPOT.length], bx = p.x + Math.cos(dir + off) * q * R, by = p.y + Math.sin(dir + off) * q * R * GROUND_SQUASH;
+      const [q, at] = spots[j], bx = p.x + Math.cos(at) * q * R, by = p.y + Math.sin(at) * q * R * GROUND_SQUASH;
       const k = 1 + (j % 3) * 0.1;
       s.cameras.main.shake(60, 0.006);
       bolt(s, bx, by, 0.4, 0.75, 'hw_bolt', { boltTint: 0xffd35a, ringTint: 0xffb830, sparkColor: 0xfff0b8, scale: k });

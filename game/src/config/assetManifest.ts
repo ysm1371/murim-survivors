@@ -286,6 +286,8 @@ const LIST: [string, number, number][] = [
   ['pfx_hw_landing', 131, 41],
   ['pfx_hw_meteor', 219, 135],
   ['pfx_hw_dirt', 213, 136],
+  ['pfx_blood_x1', 129, 54],
+  ['pfx_blood_x2', 154, 65],
 ];
 // color는 파일 로딩 실패 시의 대체 도형 색
 export const ASSETS: Asset[] = LIST.map(([key, w, h]) => ({ key, path: `custom/${key}.png`, w, h, color: '#8a6d3b' }));
@@ -375,4 +377,6 @@ export const ANIMS: [string, string, number, number, number, number][] = [
   ['pfx_hw_landing', 'pfx_hw_landing', 0, 9, 18, 0],
   ['pfx_hw_meteor', 'pfx_hw_meteor', 0, 14, 18, 0],
   ['pfx_hw_dirt', 'pfx_hw_dirt', 0, 11, 18, 0],
+  ['pfx_blood_x1', 'pfx_blood_x1', 0, 8, 24, 0],
+  ['pfx_blood_x2', 'pfx_blood_x2', 0, 7, 24, 0],
 ];
