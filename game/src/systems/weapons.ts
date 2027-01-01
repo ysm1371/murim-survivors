@@ -181,23 +181,6 @@ function frostPatch(s: Battle, x: number, y: number, r: number) {
     shard(s, x + Math.cos(a) * d, y + Math.sin(a) * d * GROUND_SQUASH, Phaser.Math.Between(6, 13), DEPTH_GROUND_FX, 1600);
   }
 }
-/** 혈해멸절도 1단계: 화면 기준 대각선 한 획의 초대형 혈참 */
-function cleave(s: Battle, x: number, y: number, a: number, half: number, flip: boolean) {
-  const g = s.add.graphics().setPosition(x - Math.cos(a) * half, y - Math.sin(a) * half).setRotation(a).setDepth(6.6);
-  const lens = (width: number, color: number, alpha: number) => g.fillStyle(color, alpha).fillPoints([[0, 0], [half * 0.7, -width], [half * 1.35, -width * 0.8], [half * 2, 0], [half * 1.3, width * 0.45], [half * 0.7, width * 0.35]].map(([px, py]) => new Phaser.Math.Vector2(px, py)), true);
-  lens(8.6, 0x2a0208, 0.9); lens(5.5, 0xd81828, 0.95); lens(1.5, 0xffd0c8, 1);
-  g.setScale(0.1, 1);
-  s.tweens.add({ targets: g, scaleX: 1, duration: 70, ease: 'Cubic.easeOut' });
-  s.tweens.add({ targets: g, alpha: 0, scaleY: 0.2, delay: 120, duration: 170, onComplete: () => g.destroy() });
-  for (const [tint, scale, depth] of [[0x5a0610, 2.1, 6.4], [0xd81828, 1.7, 6.5]]) {
-    burst(s, 'heavy-cleave', x, y, { scale: half / 100 * scale, rot: flip ? a - Math.PI : a, flip, tint, from: 5, speed: 2.4, ms: 340, depth })?.setOrigin(0.46, 0.62).setScale(half / 100 * scale, half / 100 * scale * 0.54);
-  }
-  for (let i = 0; i < 12; i++) {
-    const t = Phaser.Math.FloatBetween(-1, 1) * half;
-    px(s, x + Math.cos(a) * t, y + Math.sin(a) * t, i % 2 ? 0xd81828 : 0x4a040c, Phaser.Math.Between(-26, 26), Phaser.Math.Between(-30, 10), 360, 2 + i % 3);
-  }
-  s.cameras.main.shake(80, 0.004);
-}
 /** 혈해멸절도 전용 흡혈: Battle별 다음 회복 가능 시각 */
 const bloodHealAt = new WeakMap<Battle, number>();
 /** 흡혈 연출: 주인공 주변의 진홍 입자가 몸 쪽으로 빨려듦 */
@@ -214,34 +197,12 @@ function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
     s.tweens.add({ targets: o.setScale(0.35), scale: 1.25, duration: ms, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
   }
 }
-/** 롤백 플래그: true면 기존 꺾은선 바닥 균열 */
-const USE_LEGACY_BLOOD_SEA_TRAIL: boolean = false;
-/** 검기선 위·아래 테두리를 감싸는 불규칙한 톱니 혈기. 검선 윤곽 밖으로 4~9px 삐져나오며 Graphics 1개로 그림 */
-function raggedAura(s: Battle, x: number, y: number, rot: number, len: number, width: number, peak: number) {
-  const g = take(s, 'ult', () => s.add.graphics().setPosition(x, y).setRotation(rot).setDepth(DEPTH_GROUND_FX + 0.19));
-  if (!g) return;
-  const R = Phaser.Math.FloatBetween, head = -len / 2, at = head + len * peak;
-  /** cleaveLine과 같은 마름모 윤곽의 반두께 */
-  const half = (q: number) => width / 2 * (q < at ? (q - head) / (at - head) : (len / 2 - q) / (len / 2 - at));
-  for (const side of [-1, 1]) {
-    for (let q = head + R(2, 8); q < len / 2 - 14;) {
-      const w = R(9, 20), end = Math.min(q + w, len / 2), h = R(4, 9);
-      // 가시 끝은 뒤(시작점) 쪽으로 젖혀 찢고 지나간 방향을 남김
-      for (const [color, k, alpha] of [[0x3a0208, 1, 0.92], [0xd81828, 0.6, 0.95]]) g.fillStyle(color, alpha).fillTriangle(
-        q, side * half(q) * 0.6, end, side * half(end) * 0.6, q + w * 0.15 - (k === 1 ? 3 : 1), side * (half(q) + h * k));
-      q += w * R(0.65, 1.05);
-    }
-  }
-  g.setScale(0.25, 1);
-  s.tweens.add({ targets: g, scaleX: 1, duration: 55, ease: 'Cubic.easeOut' });
-  s.tweens.add({ targets: g, alpha: 0, scaleY: 1.8, delay: 340, duration: 130, onComplete: () => g.destroy() });
-}
-/** 혈해멸절도: X자 교차 혈참 2연속 → 바닥 직선 균열 → 직선 연쇄 혈구 폭발(70%) */
+/** 혈해멸절도: 기점 쌍참 → 전방 지그재그 연참 → 직선 연쇄 혈구 폭발(70%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number, level: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
   // X자 혈참은 근~중거리만
   const slashR = Math.min(R * 0.48, 195);
-  const mx = x + c * slashR * 0.52, my = y + v * slashR * 0.52, half = slashR * 0.44;
+  const mx = x + c * slashR * 0.52, my = y + v * slashR * 0.52;
   // 시전당 회복: 첫 적중 1.5%(내부 쿨 2초) + 같은 시전 5명 이상 적중 시 0.5%
   const hitFoes = new Set<Sprite>();
   let baseHealed = false, bonusHealed = false;
@@ -257,64 +218,40 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
   };
   const slashed = new Set<Sprite>();
-  [Math.PI * 0.22, Math.PI * 0.78].forEach((diag, n) => s.later(n * 0.08, () => {
+  [0, 0.07].forEach((at, n) => s.later(at, () => {
     sfx('blood_slash');
-    cleave(s, mx, my, diag, half, n === 1);
+    pfx(s, 'blood_reap', mx, my, { w: slashR * 1.15, ms: 260, rot: a + (n ? -0.35 : 0.35), flip: n === 1, depth: 6.5 });
+    s.cameras.main.shake(80, 0.004);
     for (const f of foes(s)) {
       const d = dist(x, y, f.x, bodyY(f));
       if (d > slashR + 12 || (d > 40 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - y, f.x - x) - a)) > Math.PI * 0.13)) continue;
-      // X자 두 획을 합쳐 100%
+      // 쌍참 두 획을 합쳐 100%
       slashed.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
     }
   }));
   const fy = y + HERO_FOOT, hurt = new Set<Sprite>();
-  const legacyTrail = () => {
-    const pts = [new Phaser.Math.Vector2(x + c * 16, fy + v * 16)];
-    for (let i = 1; i <= 12; i++) {
-      const d = 16 + (R - 16) * i / 12, side = (i % 2 ? 1 : -1) * Phaser.Math.Between(0, 2);
-      pts.push(new Phaser.Math.Vector2(x + c * d - v * side, fy + v * d + c * side));
-    }
-    const g = s.add.graphics().setDepth(DEPTH_GROUND_FX + 0.2);
-    for (const [width, color] of [[11, 0x2a0208], [5, 0xc81428], [1.5, 0xff9088]]) g.lineStyle(width, color, 0.95).strokePoints(pts);
-    for (let i = 2; i < 12; i += 2) g.lineStyle(2.5, 0x9a0c1c, 0.9).lineBetween(pts[i].x, pts[i].y, pts[i].x - v * (i % 4 ? 24 : -24) + c * 12, pts[i].y + c * (i % 4 ? 24 : -24) + v * 12);
-    s.tweens.add({ targets: g, alpha: 0, delay: 480, duration: 320, onComplete: () => g.destroy() });
-  };
-  // 평행 혈도 검기: [좌우 간격, 길이 비율, 시차]. Lv3부터 2선, Lv6부터 3선
-  const lines = level >= 6 ? [[0, 1, 0], [-23, 0.82, 0.03], [23, 0.79, 0.06]]
-    : level >= 3 ? [[0, 1, 0], [23, 0.85, 0.03]] : [[0, 1, 0]];
+  // 레벨 연동 지그재그 연참: 전방으로 좌우를 번갈아 찢으며 전진, 마지막 타는 혈륜
   const reach = (R - 16) * (1 + 0.04 * (Math.min(level, 10) - 1));
-  // 한 시전에서 적 1명은 검기선에 최대 한 번. X자에 이미 맞은 적은 제외해 폭딜 방지
+  const slashes = level >= 6 ? 8 : level >= 3 ? 6 : 4;
+  // 한 시전에서 적 1명은 연참에 최대 한 번. 기점 쌍참에 이미 맞은 적은 제외해 폭딜 방지
   const lined = new Set<Sprite>();
-  lines.forEach(([off, ratio, delay], n) => s.later(0.20 + delay, () => {
-    if (USE_LEGACY_BLOOD_SEA_TRAIL) { if (!n) legacyTrail(); return; }
-    // 시작이 굵고 끝으로 날카롭게 좁아지는 검붉은 검강
-    const len = reach * ratio, mid = 16 + len / 2, ox = x - v * off, oy = fy + c * off;
-    const cut = cleaveLine(s, ox + c * mid, oy + v * mid, a, len, [[9.5, 0x1a0006, 0.95], [5.8, 0xc80e26, 1], [2.4, 0xffc8b8, 1]], { peak: 0.08, hold: 420, ms: 280, depth: DEPTH_GROUND_FX + 0.2 });
-    // 그어지는 순간의 팽창 → 수축 진동
-    if (cut) s.tweens.add({ targets: cut.setScale(cut.scaleX, 1.35), scaleY: 1, duration: 70, ease: 'Quad.easeOut' });
-    raggedAura(s, ox + c * mid, oy + v * mid, a, len, 9.5, 0.08);
-    // 진행 방향 바깥·뒤쪽으로 튀는 찢김 빗금(검붉은·선홍)과 핏방울
-    const sparks = n ? 11 : 26;
-    for (let i = 0; i < sparks; i++) {
-      const d = 16 + len * (i + Math.random() * 0.6) / sparks, side = i % 2 ? 1 : -1, dark = i % 4 < 2;
-      const m = Phaser.Math.Between(11, 24), tilt = a + side * Phaser.Math.FloatBetween(1.85, 2.45);
-      const p = take(s, 'px', () => s.add.rectangle(ox + c * d - v * side * 4, oy + v * d + c * side * 4, Phaser.Math.Between(8, 14), dark ? 2.6 : 1.5, dark ? 0x6a0410 : i % 3 ? 0xe81c30 : 0xff8070).setRotation(tilt).setDepth(DEPTH_GROUND_FX + 0.3));
-      if (p) s.tweens.add({ targets: p, x: p.x + Math.cos(tilt) * m, y: p.y + Math.sin(tilt) * m, alpha: 0, scaleX: 0.3, duration: 260, ease: 'Quad.easeOut', onComplete: () => p.destroy() });
+  for (let i = 0; i < slashes; i++) s.later(0.14 + i * 0.038, () => {
+    const last = i === slashes - 1, side = i % 2 ? 1 : -1;
+    const d = 38 + (reach - 38) * (i / Math.max(1, slashes - 1)), lat = side * (last ? 0 : 18 + (i % 3) * 4);
+    const sx = x + c * d - v * lat, sy = fy + v * d + c * lat;
+    if (last) pfx(s, 'blood_spin', sx, sy, { w: 158, ms: 300, rot: a, flip: !!(level % 2), depth: depthAt(sy) + 0.03 });
+    else if (i % 2) pfx(s, 'blood_sweep', sx, sy, { w: 142, ms: 270, rot: a - side * 0.22, flip: side > 0, depth: DEPTH_GROUND_FX + 0.35 });
+    else pfx(s, 'blood_reap', sx, sy, { w: 132, ms: 280, rot: a + side * 0.42, flip: side < 0, depth: depthAt(sy) + 0.02 });
+    if (i % 2 === 0) sfx('blood_slash');
+    // 참격 지점에서 사방으로 튀는 핏방울 4~5개
+    for (let j = 0, n = 4 + i % 2; j < n; j++) {
+      px(s, sx, sy - 10, j % 2 ? 0xe82438 : 0x6b0816, Phaser.Math.Between(-28, 28), Phaser.Math.Between(-26, 10), 300, 2 + j % 2);
     }
-    for (let i = 0; i < (n ? 4 : 10); i++) {
-      const d = 16 + len * Math.random(), side = i % 2 ? 1 : -1, out = Phaser.Math.Between(12, 28), back = Phaser.Math.Between(4, 20);
-      px(s, ox + c * d, oy + v * d, i % 3 ? 0xd81828 : 0x7a0c1c, -v * side * out - c * back, c * side * out - v * back - 6, 320, 2 + i % 2);
-    }
-    for (const f of foes(s)) {
+    for (const f of areaFoot(s, sx, sy, last ? 56 : 42)) {
       if (slashed.has(f) || lined.has(f)) continue;
-      const dx = f.x - ox, dy = footY(f) - oy, along = dx * c + dy * v;
-      if (along < 16 || along > 16 + len + 12 || Math.abs(dy * c - dx * v) > 20) continue;
-      lined.add(f); leech(f);
-      // 출혈(사망 시 혈폭발)은 중앙 주선에서만 부여
-      if (!n) bleed(s, f, dmg, 3, 'blood_sea');
-      hit(s, f, dmg * 0.5, 'blood_sea');
+      lined.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
     }
-  }));
+  });
   for (let i = 0; i < blasts; i++) {
     const d = R * (i + 0.8) / blasts, qx = x + c * d, qy = fy + v * d;
     const t = 0.24 + i * 0.045, from = Math.max(0.20, t - 0.09), k = i === blasts - 1 ? 1.25 : 1;

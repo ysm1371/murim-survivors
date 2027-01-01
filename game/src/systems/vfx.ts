@@ -310,6 +310,9 @@ const PFX = {
   hw_landing: [131, 0.504, 0.683],
   hw_meteor: [219, 0.502, 0.852],
   hw_dirt: [213, 0.526, 0.794],
+  blood_reap: [129, 59 / 129, 55 / 64],
+  blood_sweep: [161, 72 / 161, 60 / 73],
+  blood_spin: [184, 80 / 184, 82 / 101],
 } satisfies Record<string, [number, number, number]>;
 export interface PfxOpt { w: number; ms?: number; h?: number; rot?: number; flip?: boolean; depth?: number; alpha?: number }
 /** pfx_* 시트를 표시 폭 w로 ms 동안 재생하고 제거. 반복 시트는 ms 동안 돌다가 흐려짐 */
