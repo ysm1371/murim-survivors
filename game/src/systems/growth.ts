@@ -8,7 +8,7 @@ import { cooldownOf, dashCooldown } from './cooldown';
 import { buffDuration } from './combat/buffs';
 import type Battle from '../scenes/Battle';
 
-export interface Owned { id: string; level: number; power: number; cd: number; tick?: number; lastCast?: number; inherit?: Record<string, number>; extra?: number; boost?: number; reserve?: boolean }
+export interface Owned { id: string; level: number; power: number; cd: number; tick?: number; lastCast?: number; inherit?: Record<string, number>; inheritLv?: Record<string, number>; extra?: number; boost?: number; reserve?: boolean }
 export const hasReserve = (s: Battle) => s.owned.some(o => o.reserve);
 export interface Choice { kind: 'merge' | 'up' | 'skill' | 'heal'; id: string; rank: string; mult: number; color: string; extra?: number }
 export const needXp = (lv: number) => 5 + lv * 4 + Math.floor(lv * lv * 0.035);
@@ -57,11 +57,14 @@ export function rollReplacement(s: Battle, excludeIds: Set<string>): Choice {
   return pool.length ? drawCard(s, pool) : { ...HEAL };
 }
 
+/** 신규 획득 위력: 시작 레벨분 + 희귀도분 (레벨업 강화와 같은 기준) */
+const initPower = (id: string, mult: number, plus: number) => { const lv = Math.min(maxOf(id), 1 + plus); return 1 + 0.2 * (lv - 1) + 0.2 * (mult - 1); };
+
 /** 비급 1개로 예비 칸(1칸)에 장착 */
 export function equipReserve(s: Battle, c: Choice): boolean {
   if (hasReserve(s) || s.scrolls < 1 || s.owned.some(o => o.id === c.id)) return false;
   s.scrolls -= 1; s.scrollsUsed += 1;
-  s.owned.push({ id: c.id, level: Math.min(maxOf(c.id), 1 + s.plus), power: c.mult + 0.2 * s.plus, cd: 0, reserve: true });
+  s.owned.push({ id: c.id, level: Math.min(maxOf(c.id), 1 + s.plus), power: initPower(c.id, c.mult, s.plus), cd: 0, reserve: true });
   return true;
 }
 
@@ -156,9 +159,9 @@ export function recipesOf(s: Battle, id: string): Recipe[] {
 /** 문파·계열 뱃지. 심법은 계열 대신 '심법' */
 export const badge = (x: { sect: string; category?: string }) => `[${x.sect} · ${x.category ?? '심법'}]`;
 
-export function mergeNumbers(s: Battle, id: string, o: { level: number; power: number }) {
+export function mergeNumbers(s: Battle, id: string, o: { level: number; power: number; boost?: number }) {
   const m = MERGES.find(m => m.id === id)!, st = mergeStats(m, o, s.mastery[id]?.hits), k = s.stats.dmg * (s.mastery[id]?.dmg ?? 1);
-  const cd = id === 'meteor_flash' ? dashCooldown(s, o, false) : cooldownOf(s, id, o.level, false);
+  const cd = id === 'meteor_flash' ? dashCooldown(s, o, false) : cooldownOf(s, id, o.level, false, o.boost ?? 0);
   return { m, st, cd, damage: Math.round(st.damage * (id === 'samjae_array' ? 0.75 : 1) * k), aura: 'auraDamage' in m ? Math.round(m.auraDamage! * o.power * (st.damage / (m.damage * o.power)) * k) : 0 };
 }
 
@@ -204,7 +207,7 @@ export function describe(s: Battle, c: Choice): CardText {
   }
   const k = SKILLS.find(k => k.id === c.id)!, tag = badge(k), o = s.owned.find(o => o.id === c.id);
   const mark = o?.reserve ? ' [예비·합성용]' : '';
-  const next = o ? { level: o.level + 1, power: o.power + 0.2 * c.mult } : { level: Math.min(maxOf(c.id), 1 + s.plus), power: c.mult + 0.2 * s.plus };
+  const next = o ? { level: o.level + 1, power: o.power + 0.2 * c.mult } : { level: Math.min(maxOf(c.id), 1 + s.plus), power: initPower(c.id, c.mult, s.plus) };
   let desc = !k.act ? '[심법] ' + passiveText(k.id, passivePower(next) * s.mastery[k.id].passive)
     : o ? `위력 ×${(totalPower(next) / totalPower(o)).toFixed(2)}${hitsOf(next.level) > hitsOf(o.level) ? ' · 타수 +1' : ''}`
     : `기본 위력 ${pct(totalPower(next))}%`;
@@ -219,12 +222,13 @@ export function applyChoice(s: Battle, c: Choice) {
     const mats = s.owned.filter(o => m.mats.includes(o.id));
     const act = mats.filter(o => SKILLS.find(k => k.id === o.id)!.act);
     const inherit = Object.fromEntries(mats.filter(o => !act.includes(o)).map(o => [o.id, passivePower(o)]));
+    const inheritLv = Object.fromEntries(mats.filter(o => !act.includes(o)).map(o => [o.id, o.level]));
     const src = act.length ? act : mats;
     // 일반 칸의 공격 재료 자리에 배치, 없으면 뒤에 추가 (결과물은 reserve 아님)
     const anchor = mats.find(o => !o.reserve && SKILLS.find(k => k.id === o.id)?.act);
     const at = anchor ? s.owned.slice(0, s.owned.indexOf(anchor)).filter(o => !m.mats.includes(o.id)).length : s.owned.length;
     s.owned = s.owned.filter(o => !m.mats.includes(o.id));
-    s.owned.splice(at, 0, { id: m.id, level: 1 + s.plus, power: mergePower(src), cd: 0, inherit });
+    s.owned.splice(at, 0, { id: m.id, level: 1 + s.plus, power: mergePower(src), cd: 0, inherit, inheritLv });
     s.completedEvolutions.add(m.id);
     const cost = m.scrollCost ?? 0;
     s.scrolls -= cost; s.scrollsUsed += cost;
@@ -238,5 +242,5 @@ export function applyChoice(s: Battle, c: Choice) {
   }
   const o = s.owned.find(o => o.id === c.id);
   if (c.kind === 'up') { if (o) Object.assign(o, upgraded(o, c)); return; }
-  if (o) { o.level++; o.power += 0.2 * c.mult; } else s.owned.push({ id: c.id, level: Math.min(maxOf(c.id), 1 + s.plus), power: c.mult + 0.2 * s.plus, cd: 0 });
+  if (o) { o.level++; o.power += 0.2 * c.mult; } else s.owned.push({ id: c.id, level: Math.min(maxOf(c.id), 1 + s.plus), power: initPower(c.id, c.mult, s.plus), cd: 0 });
 }

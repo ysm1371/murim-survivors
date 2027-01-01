@@ -10,9 +10,9 @@ import type Battle from '../scenes/Battle';
 export const orbHaste = (s: Battle) => s.buff > 0 ? 1 + (STAGES.find(x => x.id === s.stage)!.orb?.atkSpeed ?? 0) : 1;
 
 /** 무공 재사용 시간: 레벨 · 특성 · 숙련도 · 혈기 */
-export function cooldownOf(s: Battle, id: string, level = s.owned.find(o => o.id === id)?.level ?? 1, buffed = true) {
+export function cooldownOf(s: Battle, id: string, level = s.owned.find(o => o.id === id)?.level ?? 1, buffed = true, boost = s.owned.find(o => o.id === id)?.boost) {
   const m = MERGES.find(m => m.id === id);
-  const base = m ? m.cooldown * mergeStats(m, { level, power: 1, boost: s.owned.find(o => o.id === id)?.boost }).cd : SKILLS.find(k => k.id === id)!.cooldown! * levelCd(level);
+  const base = m ? m.cooldown * mergeStats(m, { level, power: 1, boost }).cd : SKILLS.find(k => k.id === id)!.cooldown! * levelCd(level);
   const entry = (m ?? SKILLS.find(k => k.id === id)!) as { cooldown?: number; fixedCd?: boolean };
   // 고정 쿨: 공속·쿨감·청허·숙련도·혈기 전부 무시 (cdMult는 수련장 전용)
   if (entry.fixedCd) return entry.cooldown! * s.cdMult;

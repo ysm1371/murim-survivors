@@ -11,9 +11,11 @@ export function passiveValue(s: Battle, id: string): number {
   return s.owned.reduce((sum, o) => sum + base * mastery * ((!o.reserve && o.id === id ? passivePower(o) : 0) + (o.inherit?.[id] ?? 0)), 0);
 }
 export function siphon(s: Battle) {
-  const o = s.owned.find(o => o.id === 'blood_siphon' && !o.reserve), p = s.passive('blood_siphon');
+  const p = s.passive('blood_siphon');
   if (!p) return;
-  if (++s.siphonN < Math.max(8, Math.round(25 - 3.4 * ((o?.level ?? 1) - 1))) || s.time_ < s.siphonAt) return;
+  // 직접 보유 레벨과 합성 내장 레벨 중 최댓값 (inheritLv 없는 구/수련장 데이터는 Lv.5 취급)
+  const lv = Math.max(1, ...s.owned.map(x => Math.max(x.id === 'blood_siphon' && !x.reserve ? x.level : 0, x.inheritLv?.blood_siphon ?? (x.inherit?.blood_siphon ? 5 : 0))));
+  if (++s.siphonN < Math.max(8, Math.round(25 - 3.4 * (lv - 1))) || s.time_ < s.siphonAt) return;
   s.tally.siphon++; s.siphonN = 0; s.siphonAt = s.time_ + 2.5;
   s.sustain(s.stats.hp * p);
 }

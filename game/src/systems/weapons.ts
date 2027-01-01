@@ -959,7 +959,7 @@ export function updateWeapons(s: Battle, dt: number) {
       for (; t.d >= 160; t.d -= 160) o.cd = Math.min(o.cd, Math.max(o.cd - 1, 0.7 - (s.time_ - (o.lastCast ?? -Infinity))));
     }
     // 공전검은 시전이 없으므로 재사용 주기마다 신물 검파 횟수를 셈
-    if (o.id === 'samjae_array' && o.cd <= 0) { o.cd = cooldownOf(s, o.id); onCast(s); }
+    if (o.id === 'samjae_array' && o.cd <= 0) { o.cd = cooldownOf(s, o.id); onCast(s); relicCast(s); }
     const tooSoon = o.id === 'cyclone_kick' && s.time_ - (o.lastCast ?? -Infinity) < 0.7;
     if (o.cd <= 0 && !tooSoon && (m ? castMerge(s, m, o) : cast(s, o))) { o.lastCast = s.time_; o.cd = cooldownOf(s, o.id); onCast(s); relicCast(s); }
   }

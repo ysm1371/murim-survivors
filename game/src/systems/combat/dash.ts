@@ -12,7 +12,7 @@ import { fx, hit } from '../damage';
 import { onCast } from '../gear';
 import { bodyY } from '../ground';
 import { mergeStats } from '../levels';
-import { relicMove } from '../relics';
+import { relicCast, relicMove } from '../relics';
 
 /** 비영검무 검기 이펙트 확대 비율 (판정 확대에 맞춤) */
 const FLASH_FX = 1.28;
@@ -27,7 +27,7 @@ export function dash(s: Battle) {
   s.dashMax = dashCooldown(s);
   s.tally.move++; s.dashCd = s.dashMax; s.ghost = D.player.dashInvuln; s.dashT = 0.15; s.dashBuf = 0;
   s.invuln = Math.max(s.invuln, D.player.dashInvuln);
-  if (flash) { flashSlash(s, flash); onCast(s); }
+  if (flash) { flashSlash(s, flash); onCast(s); relicCast(s); }
   for (let i = 0; i < (flash ? 0 : 3); i++) s.later(i * 0.05, () => {
     const g = s.add.image(s.hero.x, s.hero.y, s.hero.texture.key, s.hero.frame.name)
       .setFlipX(s.hero.flipX).setAlpha(0.35).setTint(lookTint()).setDepth(s.hero.depth - 0.001);
