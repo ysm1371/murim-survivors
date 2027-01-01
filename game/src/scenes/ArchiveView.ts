@@ -50,6 +50,7 @@ export function archiveView(c: Cave) {
       const x = wide ? cx + (i % 2 ? 158 : -158) : cx, y = (wide ? 100 : 124) + (wide ? Math.floor(i / 2) : i) * (wide ? 70 : 74);
       c.panel(x, y, 310, wide ? 64 : 68, 0x171a1f, q.ready ? GOLD : INK);
       c.label(x - 145, y - 20, q.name, 13, '#ffe28a').setOrigin(0, 0.5);
+      if (q.reinc) c.label(x + 145, y - 20, '[환생]', 11, '#d4b8ff').setOrigin(1, 0.5);
       c.label(x - 145, y, `${q.info} · ${q.n}/${q.goal}`, 11).setOrigin(0, 0.5);
       c.label(x - 145, y + 19, `은자 ${q.silver} · 강화석 ${q.stones} · 내공 ${q.neigong}`, 11, '#8fe3a0').setOrigin(0, 0.5);
       c.button(x + 112, y + 2, 68, 34, q.claimed ? '완료' : q.ready ? '수령' : '진행', () => { claim(q.key, rep); c.redraw(); }, q.ready, 12);
@@ -69,7 +70,7 @@ export function archiveView(c: Cave) {
       };
       parts.push(c.fit(c.label(left + 34, top + 16, m.name, 13, done ? '#ffe28a' : '#ddd').setOrigin(0, 0.5), tw - 34));
       parts.push(c.label(left + 34, top + 31, done ? '달성' : '미달성', 10, done ? '#8fe3a0' : '#777b85').setOrigin(0, 0.5));
-      add(`${m.mats.map(nameOf).join(' + ')} (각 Lv.${mergeLevelOf(s.realm)})${m.ultimate ? ' · 궁극기(1종 제한) · 비급 1 필요' : m.scrollCost ? ' · 비급 1 필요' : ''}`, 10, '#bbc');
+      add(`${m.mats.map(nameOf).join(' + ')} (각 Lv.${mergeLevelOf(s.realm)})${m.ultimate ? ' · 궁극기(판당 2종) · 비급 1 필요' : m.scrollCost ? ' · 비급 1 필요' : ''}`, 10, '#bbc');
       add(`${badge(m)} ${m.desc}`, 10, '#eee8da');
       if (inner.length) add(`${inner.join('·')} 효과 내장`, 10, '#8fe3a0');
       tall = Math.max(tall, dy + 5); row.push({ x, done, parts });

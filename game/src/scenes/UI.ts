@@ -16,7 +16,7 @@ import { lvText, hitPower, hitsOf, totalPower, venomRate } from '../systems/leve
 /** 선택창이 열린 직후 카드·다시 뽑기 입력을 잠그는 시간(ms) */
 const LOCK = 450;
 import { applyChoice, describe, mergeNumbers, rollChoices, rollReplacement, nameOf, type Choice,
-  canDeleteOwned, deleteOwned, equipReserve, hasReserve, recipesOf, rollReserveCandidates, sanitizeChoices } from '../systems/growth';
+  canDeleteOwned, deleteOwned, equipReserve, hasReserve, recipesOf, sanitizeChoices } from '../systems/growth';
 import { isAnyModalOpen } from '../systems/modal';
 import { toast } from '../systems/toast';
 
@@ -26,14 +26,13 @@ export default class UI extends Phaser.Scene {
   banMode = false;
   manageTab: 'ban' | 'del' | 'res' = 'ban';
   /** 레벨업 창 1회 동안의 예비 칸 후보 (다시 열어 공짜로 새로 뽑기 방지) */
-  reservePool?: Choice[];
   unlockAt = 0; private lock?: { picks: Phaser.GameObjects.Container; bar: Phaser.GameObjects.Rectangle };
   constructor() { super('ui'); }
 
   create() {
     this.s = this.scene.get('battle') as Battle;
     this.modal = undefined; this.choices = undefined; this.banMode = false;
-    this.manageTab = 'ban'; this.reservePool = undefined;
+    this.manageTab = 'ban';
     // UI 카메라: 캔버스 배율 × 사용자 UI 크기
     const fit = () => {
       const a = safeArea(this.scale), k = uiK();
@@ -172,7 +171,7 @@ export default class UI extends Phaser.Scene {
     rect(c, w / 2, h / 2, view.w * 2, view.h * 2, 0x07080a, 0.92).setInteractive();
 
     const n = this.choices!.length, gap = 8;
-    const titleH = wide ? 42 : 40, cost = s.runBanCount + 1;
+    const titleH = wide ? 42 : 40, cost = 1;
     const canBan = s.scrolls >= cost && this.choices!.some(x => x.kind === 'skill');
     if (!canBan) this.banMode = false;
     const rerollH = 48;
@@ -214,7 +213,7 @@ export default class UI extends Phaser.Scene {
         }
         if (short) { toast('비급이 부족합니다'); return; }
         applyChoice(s, choice);
-        s.pending--; this.close(); this.choices = undefined; this.reservePool = undefined;
+        s.pending--; this.close(); this.choices = undefined;
         if (s.pending <= 0) s.setPaused(false);
       });
       const { box, height } = bodies[i];
@@ -229,7 +228,7 @@ export default class UI extends Phaser.Scene {
       picks.add(t);
       if (on) this.tap(b, fn); else { b.setAlpha(0.4); t.setAlpha(0.4); }
     };
-    button(w / 2 - 104, `다시 뽑기 (${s.rerolls})`, s.rerolls > 0, () => { s.rerolls--; this.banMode = false; this.reservePool = undefined; this.choices = rollChoices(s); this.render(); });
+    button(w / 2 - 104, `다시 뽑기 (${s.rerolls})`, s.rerolls > 0, () => { s.rerolls--; this.banMode = false; this.choices = rollChoices(s); this.render(); });
     button(w / 2, `비급 밴 (${cost}개)`, canBan, () => { this.banMode = !this.banMode; this.render(); }, this.banMode ? 0xff8080 : 0xffffff);
     const cnt = s.runBanned.size + (hasReserve(s) ? 1 : 0);
     button(w / 2 + 104, cnt ? `비급 관리 (${cnt})` : '비급 관리', true, () => this.showScrollManager(w, h));
@@ -275,7 +274,7 @@ export default class UI extends Phaser.Scene {
       let choices = sanitizeChoices(s, this.choices!);
       // 예비 칸 강화 카드가 남으면 가득 찬 일반 칸에 새로 들어갈 수 있어 교체
       if (reserve) choices = choices.map(c => c.kind === 'skill' && c.id === id ? rollReplacement(s, new Set(choices.map(x => x.id))) : c);
-      this.choices = choices; this.reservePool = undefined;
+      this.choices = choices;
       redraw();
     };
     const askRemove = (id: string) => this.confirm(`「${nameOf(id)}」을(를) 비급 1개로 삭제할까요?\n(삭제된 무공은 이후 다시 등장합니다)`, '삭제', () => remove(id), w, h);
@@ -328,23 +327,25 @@ export default class UI extends Phaser.Scene {
           this.confirm(`예비 칸의 「${nameOf(r.id)}」을(를) 비급 1개로 삭제할까요?\n(삭제된 무공은 이후 다시 등장합니다)`, '삭제', () => remove(r.id), w, h);
         });
       } else {
-        this.reservePool ??= rollReserveCandidates(s);
-        this.reservePool = this.reservePool.filter(c => !s.banned.has(c.id) && !s.runBanned.has(c.id) && !s.owned.some(o => o.id === c.id));
-        if (!this.reservePool.length) text(0, 0, '보관할 수 있는 미보유 기초 무공이 없습니다', 12, '#bbbbbb');
-        this.reservePool.forEach((c, i) => {
-          const y = -58 + i * 66;
+        // 레벨업 창에 떠 있는 바로 그 카드들만 보관 대상
+        const currentLevelUpChoices = this.choices!;
+        currentLevelUpChoices.forEach((c, i) => {
+          const y = -58 + i * 66, ok = c.kind === 'skill' && !s.owned.some(o => o.id === c.id);
           panel.add(this.add.rectangle(0, y, pw - 16, 60, 0x242932).setStrokeStyle(1, Phaser.Display.Color.HexStringToColor(c.color).color));
-          icon(-pw / 2 + 26, y, c.id, 24);
-          fitText(text(-pw / 2 + 44, y - 16, `${c.rank} · ${nameOf(c.id)}`, 12, c.color).setOrigin(0, 0.5), pw - 140);
-          recipes(-pw / 2 + 44, y + 3, c.id, pw - 140);
+          if (c.kind !== 'heal') icon(-pw / 2 + 26, y, c.id, 24);
+          fitText(text(-pw / 2 + 44, y - 16, c.kind === 'heal' ? '회복' : `${c.rank} · ${nameOf(c.id)}`, 12, c.color).setOrigin(0, 0.5), pw - 140);
+          if (ok) recipes(-pw / 2 + 44, y + 3, c.id, pw - 140);
+          else fitText(text(-pw / 2 + 44, y + 8, c.kind === 'merge' ? '합성 카드 · 보관 불가' : c.kind === 'heal' ? '보관 불가' : '보유 무공 · 보관 불가', 10, '#8b8f98').setOrigin(0, 0.5), pw - 140);
           button(pw / 2 - 50, y, 76, '보관 (1개)', () => {
             if (s.scrolls < 1) { toast('비급이 부족합니다'); return; }
             this.confirm(`「${nameOf(c.id)}」을(를) 비급 1개로 예비 칸에 보관할까요?\n(전투 중 미발동 · 합성 재료 전용)`, '보관', () => {
               if (!equipReserve(s, c)) return;
-              this.reservePool = undefined; this.choices = sanitizeChoices(s, this.choices!);
+              const next = [...this.choices!];
+              next[i] = rollReplacement(s, new Set(next.map(x => x.id)));
+              this.choices = sanitizeChoices(s, next);
               redraw();
             }, w, h);
-          });
+          }, ok);
         });
       }
     }

@@ -211,7 +211,7 @@ function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
 /** 롤백 플래그: true면 기존 꺾은선 바닥 균열 */
 const USE_LEGACY_BLOOD_SEA_TRAIL: boolean = false;
 /** 혈해멸절도: X자 교차 혈참 2연속 → 바닥 직선 균열 → 직선 연쇄 혈구 폭발(70%) */
-function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number) {
+function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number, level: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
   // X자 혈참은 근~중거리만
   const slashR = Math.min(R * 0.42, 145);
@@ -230,6 +230,7 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     }
     if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
   };
+  const slashed = new Set<Sprite>();
   [Math.PI * 0.22, Math.PI * 0.78].forEach((diag, n) => s.later(n * 0.08, () => {
     sfx('blood_slash');
     cleave(s, mx, my, diag, half, n === 1);
@@ -237,7 +238,7 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
       const d = dist(x, y, f.x, bodyY(f));
       if (d > slashR + 12 || (d > 40 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - y, f.x - x) - a)) > Math.PI * 0.13)) continue;
       // X자 두 획을 합쳐 100%
-      leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
+      slashed.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
     }
   }));
   const fy = y + HERO_FOOT, hurt = new Set<Sprite>();
@@ -252,18 +253,34 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     for (let i = 2; i < 12; i += 2) g.lineStyle(2.5, 0x9a0c1c, 0.9).lineBetween(pts[i].x, pts[i].y, pts[i].x - v * (i % 4 ? 24 : -24) + c * 12, pts[i].y + c * (i % 4 ? 24 : -24) + v * 12);
     s.tweens.add({ targets: g, alpha: 0, delay: 480, duration: 320, onComplete: () => g.destroy() });
   };
-  s.later(0.20, () => {
-    if (USE_LEGACY_BLOOD_SEA_TRAIL) return legacyTrail();
+  // 평행 혈도 검기: [좌우 간격, 길이 비율, 시차]. Lv3부터 2선, Lv6부터 3선
+  const lines = level >= 6 ? [[0, 1, 0], [-18, 0.82, 0.02], [18, 0.79, 0.02]]
+    : level >= 3 ? [[0, 1, 0], [18, 0.85, 0.02]] : [[0, 1, 0]];
+  const reach = (R - 16) * (1 + 0.04 * (Math.min(level, 10) - 1));
+  // 한 시전에서 적 1명은 검기선에 최대 한 번. X자에 이미 맞은 적은 제외해 폭딜 방지
+  const lined = new Set<Sprite>();
+  lines.forEach(([off, ratio, delay], n) => s.later(0.20 + delay, () => {
+    if (USE_LEGACY_BLOOD_SEA_TRAIL) { if (!n) legacyTrail(); return; }
     // 시작이 굵고 끝으로 날카롭게 좁아지는 검붉은 검강
-    const len = R - 16, mid = 16 + len / 2;
-    cleaveLine(s, x + c * mid, fy + v * mid, a, len, [[4, 0x1a0006, 0.95], [2.8, 0xc00c24, 1], [1.5, 0xffc0b0, 1]], { peak: 0.08, hold: 420, ms: 280, depth: DEPTH_GROUND_FX + 0.2 });
-    for (let i = 0; i < 16; i++) {
-      const d = 16 + len * i / 16, side = i % 2 ? 1 : -1;
-      const n = Phaser.Math.Between(5, 12), tilt = a + side * 0.6;
-      const p = take(s, 'px', () => s.add.rectangle(x + c * d, fy + v * d, 8, 1, i % 3 ? 0xd81828 : 0xff8070).setRotation(tilt).setDepth(DEPTH_GROUND_FX + 0.3));
-      if (p) s.tweens.add({ targets: p, x: p.x + Math.cos(tilt) * n, y: p.y + Math.sin(tilt) * n, alpha: 0, scaleX: 0.3, duration: 240, onComplete: () => p.destroy() });
+    const len = reach * ratio, mid = 16 + len / 2, ox = x - v * off, oy = fy + c * off;
+    cleaveLine(s, ox + c * mid, oy + v * mid, a, len, [[4, 0x1a0006, 0.95], [2.8, 0xc00c24, 1], [1.5, 0xffc0b0, 1]], { peak: 0.08, hold: 420, ms: 280, depth: DEPTH_GROUND_FX + 0.2 });
+    const sparks = n ? 5 : 16;
+    for (let i = 0; i < sparks; i++) {
+      const d = 16 + len * i / sparks, side = i % 2 ? 1 : -1;
+      const m = Phaser.Math.Between(5, 12), tilt = a + side * 0.6;
+      const p = take(s, 'px', () => s.add.rectangle(ox + c * d, oy + v * d, 8, 1, i % 3 ? 0xd81828 : 0xff8070).setRotation(tilt).setDepth(DEPTH_GROUND_FX + 0.3));
+      if (p) s.tweens.add({ targets: p, x: p.x + Math.cos(tilt) * m, y: p.y + Math.sin(tilt) * m, alpha: 0, scaleX: 0.3, duration: 240, onComplete: () => p.destroy() });
     }
-  });
+    for (const f of foes(s)) {
+      if (slashed.has(f) || lined.has(f)) continue;
+      const dx = f.x - ox, dy = footY(f) - oy, along = dx * c + dy * v;
+      if (along < 16 || along > 16 + len + 12 || Math.abs(dy * c - dx * v) > 12) continue;
+      lined.add(f); leech(f);
+      // 출혈(사망 시 혈폭발)은 중앙 주선에서만 부여
+      if (!n) bleed(s, f, dmg, 3, 'blood_sea');
+      hit(s, f, dmg * 0.5, 'blood_sea');
+    }
+  }));
   for (let i = 0; i < blasts; i++) {
     const d = R * (i + 0.8) / blasts, qx = x + c * d, qy = fy + v * d;
     const t = 0.24 + i * 0.045, from = Math.max(0.20, t - 0.09), k = i === blasts - 1 ? 1.25 : 1;
@@ -741,7 +758,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
     needleRain(s, st.count, range, R, dmg, venomRate(o.level));
   } else if (id === 'blood_sea') {
     s.swing(dir);
-    bloodSea(s, dir, dmg, range, st.count);
+    bloodSea(s, dir, dmg, range, st.count, o.level);
   } else if (id === 'ice_dragon') {
     s.swing(dir); sfx('dragon_storm');
     // 가운데 빙룡은 빙주 11~14개, 추가 빙룡은 8개(객체 수 절약)

@@ -325,7 +325,7 @@ export default class Battle extends Phaser.Scene {
     const stats = load().stats, key = `best_${this.stage}`, seconds = Math.floor(this.time_);
     const record = this.endless && seconds > (stats[key] ?? 0);
     if (record) stats[key] = seconds;
-    const reward = settle({ ...this.tally, kills: this.kills, seconds: this.time_, silver: this.silver * (mode.sura ? 1.8 : 1), suraWin: mode.sura && this.bossKilled ? 1 : 0, sura: mode.sura, neigongMult: mode.sura ? 1.6 : 1, stones: this.stones, bonusNeigong: this.bonusNeigong,
+    const reward = settle({ ...this.tally, level: this.level, merges: this.completedEvolutions.size, ults: this.owned.filter(o => MERGES.some(m => m.id === o.id && m.ultimate)).length, endless: this.endless, stage: this.stage, kills: this.kills, seconds: this.time_, silver: this.silver * (mode.sura ? 1.8 : 1), suraWin: mode.sura && this.bossKilled ? 1 : 0, sura: mode.sura, neigongMult: mode.sura ? 1.6 : 1, stones: this.stones, bonusNeigong: this.bonusNeigong,
       jiangshi: this.jiangshi, killsBy: this.killsBy, bossBy: this.bossBy, passiveSec: this.passiveSec }, this.bossKilled ? this.stage : undefined);
     // 격파 보상 장비. clearedStage를 넘기지 않으므로 cleared에는 남지 않음
     if (wall) { reward.item = addRandomItem(mode.sura ? ITEMS.bossWeights.map((n, i) => n * (1 + i)) : ITEMS.bossWeights); persist(); }

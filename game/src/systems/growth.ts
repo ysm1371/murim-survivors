@@ -57,16 +57,6 @@ export function rollReplacement(s: Battle, excludeIds: Set<string>): Choice {
   return pool.length ? drawCard(s, pool) : { ...HEAL };
 }
 
-/** 예비 칸 후보: 미보유 기초 무공·심법 최대 3장. 합성 짝꿍 우대 */
-export function rollReserveCandidates(s: Battle): Choice[] {
-  const has = (id: string) => s.owned.some(o => o.id === id);
-  const pool = SKILLS.filter(k => !s.banned.has(k.id) && !s.runBanned.has(k.id) && !has(k.id))
-    .map(k => ({ id: k.id, w: MERGES.some(m => m.mats.includes(k.id) && m.mats.some(id => id !== k.id && has(id))) ? G.partnerWeight * 2 : 1 }));
-  const out: Choice[] = [];
-  while (out.length < 3 && pool.length) out.push(drawCard(s, pool));
-  return out;
-}
-
 /** 비급 1개로 예비 칸(1칸)에 장착 */
 export function equipReserve(s: Battle, c: Choice): boolean {
   if (hasReserve(s) || s.scrolls < 1 || s.owned.some(o => o.id === c.id)) return false;
@@ -95,10 +85,14 @@ export function deleteOwned(s: Battle, id: string): boolean {
   return true;
 }
 
+/** 한 판에 가질 수 있는 서로 다른 궁극기 수 */
+export const MAX_ULTIMATES_PER_RUN = 2;
+const ultFull = (s: Battle) => MERGES.filter(m => m.ultimate && (s.completedEvolutions.has(m.id) || s.owned.some(o => o.id === m.id))).length >= MAX_ULTIMATES_PER_RUN;
+
 /** 삭제 등으로 무효가 된 카드 자리만 교체 */
 export function sanitizeChoices(s: Battle, list: Choice[]): Choice[] {
   const next = [...list];
-  const hasUlt = MERGES.some(m => m.ultimate && (s.completedEvolutions.has(m.id) || s.owned.some(o => o.id === m.id)));
+  const hasUlt = ultFull(s);
   next.forEach((c, i) => {
     const m = c.kind === 'merge' ? MERGES.find(m => m.id === c.id) : undefined;
     const bad = c.kind === 'up' ? !s.owned.some(o => o.id === c.id)
@@ -118,8 +112,8 @@ function canFitMerge(s: Battle, m: (typeof MERGES)[number]) {
 }
 
 export function rollChoices(s: Battle): Choice[] {
-  // 궁극기는 한 판에 1종만
-  const hasUlt = MERGES.some(m => m.ultimate && (s.completedEvolutions.has(m.id) || s.owned.some(o => o.id === m.id)));
+  // 궁극기는 한 판에 MAX_ULTIMATES_PER_RUN종까지
+  const hasUlt = ultFull(s);
   // 합성 조건을 채우면 합성 카드 확정 등장
   const out: Choice[] = MERGES.filter(m => m.mats.every(id => s.owned.some(o => o.id === id && o.level >= s.mergeLv) && !s.completedEvolutions.has(m.id)) && s.scrolls >= (m.scrollCost ?? 0) && !(m.ultimate && hasUlt) && canFitMerge(s, m))
     .slice(0, 3).map(m => ({ kind: 'merge', id: m.id, rank: '합성', mult: 1, color: '#ff9f43' }));

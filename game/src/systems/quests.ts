@@ -17,10 +17,21 @@ export function syncQuests() {
   while (s.bounties.length < 3) s.bounties.push(pick(s.bounties.map(b => b.id)));
   persist();
 }
-export interface Tally { crit: number; brk: number; boss: number; move: number; well: number; siphon: number; raid: number; eboss: number; suraWin?: number }
+export interface Tally { crit: number; brk: number; boss: number; move: number; well: number; siphon: number; raid: number; eboss: number; suraWin?: number; level?: number; merges?: number; ults?: number; endless?: boolean; stage?: string }
 /** 판 종료 정산 (저장은 호출한 쪽) */
 export function record(run: Tally & { kills: number; seconds: number; silver: number }) {
-  const s = load(), add: Record<string, number> = { ...run, long: run.seconds >= 180 ? 1 : 0 };
+  const { endless, stage, ...nums } = run;
+  const s = load(), add = { ...nums, long: run.seconds >= 180 ? 1 : 0 } as unknown as Record<string, number>;
+  const sum = (k: string, v: number) => { s.stats[k] = (s.stats[k] ?? 0) + Math.floor(v); };
+  sum('move', run.move);
+  up('level', run.level ?? 0); up('run_kills', run.kills); up('run_merges', run.merges ?? 0);
+  // 환생 전용 의뢰는 환생 이후의 기록만 누적
+  if (s.reincarnations >= 1) {
+    sum('r_kills', run.kills);
+    if (stage === 'namgung' || stage === 'hwasan') sum(`r_${stage}`, run.boss);
+    if ((run.ults ?? 0) >= 2) up('r_ult2', 1);
+    if (endless) up('r_endless', run.seconds);
+  }
   s.stats.kills = (s.stats.kills ?? 0) + run.kills;
   s.stats.well = (s.stats.well ?? 0) + run.well;
   up('time', run.seconds);
@@ -31,7 +42,7 @@ export function record(run: Tally & { kills: number; seconds: number; silver: nu
     b.n += Math.floor(add[def?.key ?? b.id] ?? 0);
   }
 }
-export interface Row { key: string; name: string; info: string; n: number; goal: number; silver: number; stones: number; neigong: number; ready: boolean; claimed: boolean }
+export interface Row { key: string; name: string; info: string; n: number; goal: number; silver: number; stones: number; neigong: number; ready: boolean; claimed: boolean; reinc?: boolean }
 const row = (key: string, d: { name: string; goal: number; silver: number; stones: number; neigong: number }, n: number, info: string, claimed = false): Row =>
   ({ ...d, key, info, n: Math.min(d.goal, n), ready: !claimed && n >= d.goal, claimed });
 const order = (l: Row[]) => l.sort((a, b) => Number(b.ready) - Number(a.ready) || Number(a.claimed) - Number(b.claimed));
@@ -41,10 +52,10 @@ export function bountyRows() {
 /** 계열마다 아직 받지 않은 첫 단계만 표시 */
 export function chainRows() {
   const s = load();
-  return order(Q.chains.map(c => {
+  return order(Q.chains.filter(c => !('reinc' in c) || s.reincarnations >= 1).map(c => {
     const i = c.stages.findIndex(d => !s.quests[d.id]?.claimed), at = i < 0 ? c.stages.length - 1 : i;
     const d = c.stages[at] as (typeof c.stages)[number] & { metric?: string };
-    return row(d.id, d, s.stats[d.metric ?? c.metric] ?? 0, `${at + 1}/${c.stages.length}단계${(d as { tp?: number }).tp ? ` · 특성 +${(d as { tp?: number }).tp}P` : ''}`, i < 0);
+    return { reinc: 'reinc' in c, ...row(d.id, d, s.stats[d.metric ?? c.metric] ?? 0, `${at + 1}/${c.stages.length}단계${(d as { tp?: number }).tp ? ` · 특성 +${(d as { tp?: number }).tp}P` : ''}`, i < 0) };
   }));
 }
 export const readyCount = () => [...bountyRows(), ...chainRows()].filter(r => r.ready).length;
