@@ -4,10 +4,13 @@
 - 모든 수치·무공·적·웨이브·지역은 `src/data/*.json`에 데이터 드리븐으로 분리.
 - 일반 몬스터 체력 상한은 4지역(`hpMult: 3.6`, 기본 HP `40~68`)을 기준으로 고정하며, 5지역 이후 신규 지역도 체력 인플레이션 대신 몹 조합·패턴으로 난이도를 구성한다.
 - **에셋 규칙:** 도트를 직접 생성하지 않는다. `src/config/assetManifest.ts`에 키와 프레임 크기를 정의하고, 실제 PNG가 없으면 자동으로 지정 색상의 임시 도형(Placeholder) 텍스처를 생성해 렌더링한다.
-- `pixelfx`는 `--no-actor`, 15fps로만 추출하며 `status/*`는 절대 사용하지 않는다.
+- `pixelfx`는 `--no-actor`, 15~20fps로 추출하며 `status/*`는 절대 사용하지 않는다.
+- **오프라인 통합 VFX 팩 `murim-vfx-pack-clean.zip`** (저장소에 복사하지 않는다. 카탈로그: 팩 루트 `MURIM-VFX-CATALOG.md`)
+  - `pixelfx`(무협 엄선 253종): `node pixelfx/tools/render.mjs <id> --sheet --bg none --no-actor --fps 15~20` (`--fps`에는 15~20 중 한 값을 넣는다)
+  - `jeff-fx`: `node jeff-fx/tools/render.mjs <id> --out <dir>` (`taiji_formation`, `double_dragon`, `flying_dragon` 등). 원점은 `meta.jeff_fx.pivot_normalized` 참고. 2048px 초과 시 Python PIL로 여백 트림·가로 스트립 재배치 후 `public/assets/custom/`에 저장.
 
 ## 문서 위계
-1. `docs/master.md` (v3.0) — **최우선** 실행 기준서
+1. `docs/master.md` (v3.1) — **최우선** 실행 기준서
 2. `docs/lore.md` — 세계관·24문파 참고
 3. `docs/progress.md` — 작업 이력
 

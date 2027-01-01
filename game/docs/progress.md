@@ -515,3 +515,4 @@
 - `vfx-combat-polish-10` (v1.5.17): 혼원벽력도 기파·착지 먼지·메테오 착탄·흙폭파 낙뢰(pfx_hw_* 4시트), 제왕 일섬 3중 검광·절단선 강화, 혈해 3선 순차 찢김·톱니 혈기, 팔괘 3파 연쇄 폭격(횟수 +40%, 종류별 총 계수 유지). check-assets 통과, tsc(phaser 미설치)·build·실기기 미확인
 - `vfx-blood-sea-feral-01` (v1.5.18): 혈해멸절도 직선 3선·톱니 혈기 폐기, pfx_blood_reap/sweep/spin 3시트로 기점 쌍참 + 전방 지그재그 4/6/8연참(Lv1/3/6) 개편, 혈폭발 유지. check-assets·tsc 통과, build·실기기 미확인
 - `vfx-blood-sea-slash-02` (v1.5.19): 혈해 pfx_blood_reap/sweep/spin 3시트 삭제, 기점 X자 혈참 + 직선 1/2/3줄(Lv1/3/6) + 초박형 사선 연참 7/10/14회로 개편, 혈폭발 유지. check-assets 통과, tsc·build·실기기 미확인
+- `docs-sync-v31` (v1.5.19, 2027-01-01): 문서만 현행화 — `master.md` v3.1(현재 스펙·5단계 로드맵·설계 제약), `lore.md` 현재 설정 반영, `CLAUDE.md` 통합 VFX 팩 규약. 코드·데이터·에셋 변경 없음, tsc·build 미실행
