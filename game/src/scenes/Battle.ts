@@ -34,6 +34,7 @@ import { createPillars, updatePillars, type Pillar } from '../systems/magnetPill
 import { createWells, updateWells, type Well } from '../systems/wells';
 import { settings } from '../systems/settings';
 import { onResize, view } from '../systems/screen';
+import { cameraFactor, isTablet } from '../systems/deviceProfile';
 import { HERO_R, type Field } from '../systems/obstacles';
 import { getStageHook, type Ice, type StageHook } from '../systems/stages/registry';
 import { dash } from '../systems/combat/dash';
@@ -102,7 +103,7 @@ export default class Battle extends Phaser.Scene {
 
   create(data: { stage?: string; training?: boolean; sura?: boolean }) {
     if (!this.game.registry.get('lazy')) {
-      this.add.text(this.scale.width / 2, this.scale.height / 2, '불러오는 중…', { color: '#ffe28a', fontSize: '18px' }).setOrigin(0.5);
+      this.add.text(this.scale.width / 2, this.scale.height / 2, '불러오는 중…', { fontFamily: 'Galmuri11, sans-serif', resolution: view.res, padding: { x: 4, y: 4 }, color: '#ffe28a', fontSize: '18px' }).setOrigin(0.5);
       this.game.events.once('lazy', () => this.scene.restart(data));
       return;
     }
@@ -170,7 +171,11 @@ export default class Battle extends Phaser.Scene {
     this.floor = this.add.graphics().setDepth(DEPTH_GROUND_FX + 0.1).setY(HERO_FOOT);
     this.world = this.add.graphics().setDepth(5.2);
     const cam = this.cameras.main;
-    const fit = () => cam.setSize(this.scale.width, this.scale.height).setZoom(snapZoom(D.camera.zoom * view.res * settings.zoom));
+    // 태블릿은 0.5 단위 스냅이 시야를 크게 흔들어 0.1 단위로 맞춤
+    const fit = () => {
+      const z = D.camera.zoom * view.res * settings.zoom * cameraFactor();
+      cam.setSize(this.scale.width, this.scale.height).setZoom(isTablet() ? Math.round(z * 10) / 10 : snapZoom(z));
+    };
     fit();
     cam.setRoundPixels(true);
     cam.setBounds(0, 0, m, m).startFollow(this.hero, false, 0.35, 0.35);
@@ -439,7 +444,7 @@ export default class Battle extends Phaser.Scene {
     // 선택지가 회복뿐이면 창 없이 자동 지급
     while (this.pending > 0 && rollChoices(this)[0].kind === 'heal') {
       this.pending--; this.hp = Math.min(this.stats.hp, this.hp + 15); this.silver += 20;
-      const t = this.add.text(this.hero.x, this.hero.y - 40, '만렙 보너스! 체력+15 · 은자+20', { fontFamily: 'Galmuri11', fontSize: '10px', color: '#ffd35a' }).setOrigin(0.5).setDepth(20);
+      const t = this.add.text(this.hero.x, this.hero.y - 40, '만렙 보너스! 체력+15 · 은자+20', { fontFamily: 'Galmuri11, sans-serif', resolution: view.res, padding: { x: 2, y: 2 }, fontSize: '10px', color: '#ffd35a' }).setOrigin(0.5).setDepth(20);
       this.tweens.add({ targets: t, y: t.y - 20, alpha: 0, duration: 1200, onComplete: () => t.destroy() });
     }
     if (this.pending > 0) this.setPaused(true);

@@ -17,7 +17,9 @@ import { restoreBackup } from './systems/save';
 import { initPwa } from './systems/pwa';
 import { settingsButton } from './systems/settingsUI';
 import { settings } from './systems/settings';
+import { initDeviceProfile } from './systems/deviceProfile';
 
+initDeviceProfile();
 await restoreBackup();
 void initPwa().catch(e => console.info('[pwa]', e));
 const root = document.getElementById('game')!;

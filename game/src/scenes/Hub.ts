@@ -1,3 +1,4 @@
+import { uiK } from '../systems/deviceProfile';
 import { skin } from '../systems/costumes';
 import { isAnyModalOpen } from '../systems/modal';
 import { safePlay } from '../systems/anim';
@@ -127,7 +128,7 @@ export class HubUI extends Phaser.Scene {
   private tick = () => {};
   constructor() { super('hubui'); }
   create() {
-    const hub = this.scene.get('cave') as Hub, s = load(), a = safeArea(this.scale), k = settings.uiScale, w = a.w / k, h = a.h / k;
+    const hub = this.scene.get('cave') as Hub, s = load(), a = safeArea(this.scale), k = uiK(), w = a.w / k, h = a.h / k;
     this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0).setZoom(view.res * k).setScroll(-a.l / k, -a.t / k);
     const text = (x: number, y: number, t: string, size: number, color = '#eee8da') =>
       this.add.text(x, y, t, { fontFamily: FONT, resolution: view.res, fontSize: `${size}px`, color, stroke: '#000', strokeThickness: 3 }).setOrigin(0, 0.5);

@@ -1,6 +1,7 @@
 import { isAnyModalOpen } from '../systems/modal';
 import { sfx } from '../systems/audio';
 import Phaser from 'phaser';
+import { tabletShrink } from '../systems/deviceProfile';
 import { FONT, fillPortrait, onResize, safeArea, view } from '../systems/screen';
 
 export const GOLD = 0xc9a45c, INK = 0x3b3f46;
@@ -8,6 +9,9 @@ export const GOLD = 0xc9a45c, INK = 0x3b3f46;
 /** 메뉴 씬 공통: 화면 크기 변화 시 다시 그림 + 버튼·글자 도우미 */
 export default abstract class Menu extends Phaser.Scene {
   w = 360; h = 640; wide = false;
+  /** 태블릿 축소 배율과 그에 따른 설계 화면 크기·캔버스 배율 */
+  m = 1; vw = 360; vh = 640; R = 1;
+  area() { const a = safeArea(this.scale), m = this.m; return { l: a.l / m, r: a.r / m, t: a.t / m, b: a.b / m, w: a.w / m, h: a.h / m }; }
   abstract draw(): void;
   /** 고정 헤더 + 스크롤 본문 + 고정 푸터 (Title은 끔). headH: 헤더 아래선(설계 좌표) */
   headH = 0;
@@ -43,17 +47,17 @@ export default abstract class Menu extends Phaser.Scene {
   }
   /** 헤더·본문·푸터를 카메라 3개로 나눠 서로 겹치지 않게 함 */
   private split(nBg: number) {
-    const a = safeArea(this.scale), R = view.res, all = this.children.list as any[];
+    const a = this.area(), R = this.R, all = this.children.list as any[];
     const bg = [...all.slice(0, nBg), ...this.bg], fixed = new Set<unknown>([...bg, ...this.foot, ...this.overlay]);
     const rest = all.filter(o => !fixed.has(o));
     const head = rest.filter(o => { const b = o.getBounds?.(); return b && b.bottom <= this.headH + 1; });
     const body = rest.filter(o => !head.includes(o));
     let end = this.headH;
     for (const o of body) { const b = o.getBounds?.(); if (b) end = Math.max(end, b.bottom); }
-    const tall = this.portrait, k = tall ? Math.min(1, view.w * 0.92 / 344) : 1, zoom = R * k;
+    const tall = this.portrait, k = tall ? Math.min(1, this.vw * 0.92 / 344) : 1, zoom = R * k;
     // 세로는 우측 상단 설정 버튼 아래에서 시작
     const top = a.t + (tall ? 46 : 0), footH = this.foot.length ? (tall ? 52 : 44) : 0, headPx = this.headH * k;
-    const vh = Math.max(1, view.h - a.b - footH - top - headPx);
+    const vh = Math.max(1, this.vh - a.b - footH - top - headPx);
     const pw = this.scale.width, scrollX = this.w / 2 - pw / zoom / 2;
     const cam = (y: number, h: number) => this.cameras.add(0, Math.round(y * R), pw, Math.max(1, Math.round(h * R))).setOrigin(0).setZoom(zoom);
     const mid = cam(top + headPx, vh), up = cam(top, headPx).setScroll(scrollX, 0);
@@ -61,7 +65,7 @@ export default abstract class Menu extends Phaser.Scene {
     this.max = Math.max(0, (end - this.headH + pad + 18) - vh / k); this.sy = Math.min(this.sy, this.max); this.base = this.headH - pad;
     mid.setScroll(scrollX, this.base + this.sy);
     const ui = this.cameras.add(0, 0, this.scale.width, this.scale.height).setOrigin(0).setZoom(R);
-    for (const o of this.foot) { o.x += a.l + (a.w - this.w) / 2; o.y = view.h - a.b - footH / 2; }
+    for (const o of this.foot) { o.x += a.l + (a.w - this.w) / 2; o.y = this.vh - a.b - footH / 2; }
     this.cameras.main.ignore([...body, ...head, ...this.foot, ...this.overlay]);
     mid.ignore([...bg, ...head, ...this.foot, ...this.overlay]);
     up.ignore([...bg, ...body, ...this.foot, ...this.overlay]);
@@ -72,17 +76,17 @@ export default abstract class Menu extends Phaser.Scene {
     if (!this.scroll || !this.headH) return;
     // 경계선 · 스크롤바 · 페이드 (ui 카메라에만 표시)
     const y0 = top + headPx, y1 = y0 + vh, g = this.add.graphics();
-    const hint = this.add.text(view.w / 2, y1 - 10, '▼ 스크롤', { fontFamily: 'Galmuri11', fontSize: '10px', color: '#ffd35a' }).setOrigin(0.5).setResolution(R);
+    const hint = this.add.text(this.vw / 2, y1 - 10, '▼ 스크롤', { fontFamily: 'Galmuri11', fontSize: '10px', color: '#ffd35a', padding: { y: 2 } }).setOrigin(0.5).setResolution(R);
     for (const c of [this.cameras.main, mid, up]) c.ignore([g, hint]);
     this.drawBar = () => {
       const more = this.sy < this.max - 2;
       g.clear();
-      if (this.sy > 2) g.fillGradientStyle(0, 0, 0, 0, 0.6, 0.6, 0, 0).fillRect(0, y0, view.w, 16);
-      if (more) g.fillGradientStyle(0, 0, 0, 0, 0, 0, 0.7, 0.7).fillRect(0, y1 - 22, view.w, 22);
-      g.lineStyle(1, 0xc9a45c, 0.8).lineBetween(0, y0, view.w, y0).lineBetween(0, y1, view.w, y1);
+      if (this.sy > 2) g.fillGradientStyle(0, 0, 0, 0, 0.6, 0.6, 0, 0).fillRect(0, y0, this.vw, 16);
+      if (more) g.fillGradientStyle(0, 0, 0, 0, 0, 0, 0.7, 0.7).fillRect(0, y1 - 22, this.vw, 22);
+      g.lineStyle(1, 0xc9a45c, 0.8).lineBetween(0, y0, this.vw, y0).lineBetween(0, y1, this.vw, y1);
       if (this.max > 0) {
         const h = vh - 8, th = Math.max(24, h * vh / (vh + this.max * k));
-        g.fillStyle(0x000000, 0.5).fillRect(view.w - 6, y0 + 4, 3, h).fillStyle(0xc9a45c).fillRect(view.w - 6, y0 + 4 + (h - th) * this.sy / this.max, 3, th);
+        g.fillStyle(0x000000, 0.5).fillRect(this.vw - 6, y0 + 4, 3, h).fillStyle(0xc9a45c).fillRect(this.vw - 6, y0 + 4 + (h - th) * this.sy / this.max, 3, th);
       }
       hint.setVisible(more);
     };
@@ -94,12 +98,13 @@ export default abstract class Menu extends Phaser.Scene {
     for (const c of this.extra) this.cameras.remove(c);
     this.extra = []; this.foot = []; this.bg = []; this.overlay = []; this.headH = 0;
     if (this.scrollKey() !== this.lastKey) { this.lastKey = this.scrollKey(); this.sy = 0; }
-    const a = safeArea(this.scale), W = view.w, H = view.h;
+    this.m = tabletShrink(1.6); this.vw = view.w / this.m; this.vh = view.h / this.m; this.R = view.res * this.m;
+    const a = this.area(), W = this.vw, H = this.vh;
     this.wide = W > H;
-    this.w = this.wide ? Math.min(a.w, 800) : a.w;
+    this.w = this.wide ? Math.min(a.w, 800) : Math.min(a.w, 600);
     this.h = this.wide ? a.h : Math.min(a.h, 720);
     const cam = this.cameras.main;
-    cam.setSize(this.scale.width, this.scale.height).setOrigin(0).setZoom(view.res).setScroll(-(a.l + (a.w - this.w) / 2), -(a.t + (a.h - this.h) / 2));
+    cam.setSize(this.scale.width, this.scale.height).setOrigin(0).setZoom(this.R).setScroll(-(a.l + (a.w - this.w) / 2), -(a.t + (a.h - this.h) / 2));
     this.add.rectangle(cam.scrollX, cam.scrollY, W, H, 0x0f1114).setOrigin(0);
     // 수묵 번짐
     for (const [x, y, r] of [[0.1, 0.15, 190], [0.95, 0.45, 160], [0.3, 0.92, 230]])
@@ -124,7 +129,7 @@ export default abstract class Menu extends Phaser.Scene {
   }
 
   label(x: number, y: number, t: string, size = 14, color = '#eee8da') {
-    return this.add.text(x, y, t, { fontFamily: FONT, resolution: view.res, fontSize: `${size}px`, color, align: 'center' }).setOrigin(0.5);
+    return this.add.text(x, y, t, { fontFamily: FONT, resolution: this.R, padding: { y: 1 }, fontSize: `${size}px`, color, align: 'center' }).setOrigin(0.5);
   }
   /** 한 줄에 맞게 글자를 줄이고, 8px로도 넘치면 줄바꿈 */
   fit(t: Phaser.GameObjects.Text, maxW: number) {

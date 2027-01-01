@@ -1,8 +1,8 @@
-declare const __VERSION__: string;
+import { GAME_VERSION } from './version';
 import { isApp, toggleFullscreen } from './dom';
 import type Phaser from 'phaser';
 import type Battle from '../scenes/Battle';
-import { saveDialog } from './dom';
+import { copySave, downloadSave, pickSaveFile, saveDialog } from './dom';
 import { applyLatest, canInstall, install, offlineReady } from './pwa';
 import { blockThrough, closeModal } from './modal';
 import { lockScreen } from './orient';
@@ -36,7 +36,8 @@ function open(game: Phaser.Game) {
   blockThrough(box);
   const range = (k: 'zoom' | 'btnAlpha' | 'bgm' | 'sfx', label: string, min: number, max: number, step: number) =>
     `<label>${label}<input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${settings[k]}"><output></output></label>`;
-  box.innerHTML = `<div><h2>설정</h2><section>
+  box.innerHTML = `<div><h2>설정 <small>v${GAME_VERSION}</small></h2><section>
+    <label>화면 모드<span data-screen><button data-v="auto">자동</button><button data-v="phone">휴대폰</button><button data-v="tablet">태블릿</button></span></label>
     <label>화면 방향<span data-orient><button data-v="landscape">가로 고정</button><button data-v="portrait">세로 고정</button><button data-v="auto">자동 회전</button></span></label>
     ${range('zoom', '카메라 줌', 0.8, 1.5, 0.05)}
     <label>UI 크기<span data-ui><button data-v="0.85">작게</button><button data-v="1">보통</button><button data-v="1.15">크게</button></span></label>
@@ -47,12 +48,15 @@ function open(game: Phaser.Game) {
     <label>미니맵 표시<input type="checkbox" data-mini></label>
     <label>화면 흔들림<input type="checkbox" data-shake></label>
     ${isApp ? '<label>앱 자동 전체화면<input type="checkbox" data-auto></label><nav><button data-full>전체화면 전환</button></nav>' : ''}
-    <h2>앱 / 업데이트 / 저장 관리</h2><small>v${__VERSION__} · ${offlineReady() ? '오프라인 준비 완료' : '오프라인 준비 전'}</small>
+    <h2>앱 / 업데이트 / 저장 관리</h2><small>v${GAME_VERSION} · ${offlineReady() ? '오프라인 준비 완료' : '오프라인 준비 전'}</small>
     <nav><button data-p="update">최신 버전 적용 (캐시 초기화)</button></nav>${canInstall() && !isApp && /Android/i.test(navigator.userAgent) ? '<nav><button data-p="install">앱 설치하기</button></nav>' : ''}
-    <nav><button data-a="export">세이브 복사</button><button data-a="import">세이브 복구</button><button data-a="reset">데이터 초기화</button></nav>
+    <h2>세이브 백업 / 기기 이동</h2>
+    <nav><button data-a="export">세이브 코드 복사</button><button data-a="import">세이브 코드 불러오기</button></nav>
+    <nav><button data-a="download">파일 백업(.json)</button><button data-a="upload">파일 복원</button></nav>
+    <nav><button data-a="reset">데이터 초기화</button></nav>
     <nav data-settle><button data-a="settle" style="background:#8a2a22;color:#fff">전투 종료 · 정산하기</button></nav>
     <nav><button data-a="title">타이틀로 나가기(게임 종료)</button></nav></section>
-    <footer><small>ver. ${__VERSION__}</small><nav><button data-a="close">닫기</button></nav></footer></div>`;
+    <footer><small>v${GAME_VERSION}</small><nav><button data-a="close">닫기</button></nav></footer></div>`;
   const all = <T extends Element>(q: string) => Array.from(box.querySelectorAll<T>(q));
   const sync = () => {
     for (const i of all<HTMLInputElement>('input[data-k]')) {
@@ -61,6 +65,7 @@ function open(game: Phaser.Game) {
     }
     for (const b of all<HTMLButtonElement>('[data-ui] button')) b.classList.toggle('on', +b.dataset.v! === settings.uiScale);
     for (const b of all<HTMLButtonElement>('[data-orient] button')) b.classList.toggle('on', b.dataset.v === settings.orient);
+    for (const b of all<HTMLButtonElement>('[data-screen] button')) b.classList.toggle('on', b.dataset.v === settings.screenMode);
     box.querySelector<HTMLInputElement>('[data-mute]')!.checked = settings.muted;
     box.querySelector<HTMLInputElement>('[data-mini]')!.checked = settings.minimap;
     box.querySelector<HTMLInputElement>('[data-shake]')!.checked = settings.shake;
@@ -76,6 +81,7 @@ function open(game: Phaser.Game) {
     if (!on) for (const sc of game.scene.getScenes(false)) sc.cameras?.main?.shakeEffect?.reset();
   };
   for (const b of all<HTMLButtonElement>('[data-orient] button')) b.onclick = e => { e.preventDefault(); setSetting('orient', b.dataset.v as 'auto'); lockScreen(); sync(); };
+  for (const b of all<HTMLButtonElement>('[data-screen] button')) b.onclick = e => { e.preventDefault(); setSetting('screenMode', b.dataset.v as 'auto'); sync(); };
   let armed = false, leaving = false;
   const quit = box.querySelector<HTMLButtonElement>('[data-a="title"]')!;
   if (game.scene.isActive('title')) quit.parentElement!.remove();
@@ -97,7 +103,10 @@ function open(game: Phaser.Game) {
       for (const sc of game.scene.getScenes(false)) if (sc.sys.isActive() || sc.sys.isPaused()) game.scene.stop(sc.sys.settings.key);
       game.anims.resumeAll(); game.scene.start('title'); return;
     }
-    if (a === 'export' || a === 'import') return saveDialog(a, () => location.reload());
+    if (a === 'export') { void copySave().then(ok => { if (ok) b.textContent = '복사했습니다'; }); return; }
+    if (a === 'import') return saveDialog(a, () => location.reload());
+    if (a === 'download') return downloadSave();
+    if (a === 'upload') return pickSaveFile();
     if (!armed) { armed = true; b.textContent = '한 번 더: 모두 삭제'; return; }
     void resetSave().then(() => location.reload());
   };

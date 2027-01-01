@@ -2,6 +2,7 @@ import { heroPortraitKey } from '../systems/costumes';
 import { canUnlock, COSTUMES, owned, wear } from '../systems/costumes';
 import { isAnyModalOpen } from '../systems/modal';
 import I from '../data/items.json';
+import { isTablet } from '../systems/deviceProfile';
 import type Cave from './Cave';
 import { GOLD, INK } from './Menu';
 import { sfx } from '../systems/audio';
@@ -9,11 +10,12 @@ import { toast } from '../systems/toast';
 import { load, type Item, type SlotId } from '../systems/save';
 import { bulkTargets, buyBox, buyElixir, elixirPrice, buyHonwondan, buyStone, enhance, enhanceCost, enhanceRate, equippedItem, isEquipped, itemName, salvage, salvageLow, slotOf, iconOfItem, templateOf, statText, toggleEquip } from '../systems/items';
 
-const PAGE = 5;
 const colorOf = (it: Item) => I.grades[it.grade].color;
 const hex = (c: string) => parseInt(c.slice(1), 16);
 
 export function gearView(c: Cave) {
+  // 태블릿은 세로 공간이 넓어 한 쪽에 더 많이 표시
+  const PAGE = isTablet() ? 8 : 5;
   const { w, wide } = c, s = load(), cx = w / 2;
   c.headH = wide ? 82 : 96;
   c.icon(wide ? 40 : 36, 40, heroPortraitKey(), 48, '#c9a45c');
@@ -53,7 +55,7 @@ export function gearView(c: Cave) {
   if (!it) c.label(L, dy, c.note || '장비를 눌러 선택하세요\n보스를 처치하거나 상점에서 얻습니다', 12, '#aab');
   else {
     const slot = slotOf(it.slot), unique = it.grade >= I.uniqueGrade;
-    c.label(L, dy - 40, `[${I.grades[it.grade].name}] ${itemName(it)}`, 13, colorOf(it));
+    c.fit(c.label(L, dy - 40, `[${I.grades[it.grade].name}] ${itemName(it)}`, 13, colorOf(it)), 298);
     c.label(L, dy - 20, `${slot.label} · ${statText(it)}`, 12);
     c.label(L, dy, unique ? `고유: ${templateOf(it.slot, it.grade, it.tpl).uniqueDesc}` : '고유 효과 없음 (귀물 이상)', 11, unique ? '#c9a6ff' : '#777b85');
     const max = it.level >= I.enhance.max, on = isEquipped(it);
@@ -81,7 +83,7 @@ export function gearView(c: Cave) {
     const y = ly + i * row, slot = slotOf(e.slot);
     const r = c.panel(R, y, 310, row - 3, c.pick === e.uid ? 0x2a2414 : 0x171a1f, c.pick === e.uid ? GOLD : INK).setInteractive();
     c.icon(R - 138, y, iconOfItem(e), 26, colorOf(e));
-    c.label(R - 120, y, `${isEquipped(e) ? '[착] ' : ''}${itemName(e)}`, 12, colorOf(e)).setOrigin(0, 0.5);
+    c.fit(c.label(R - 120, y, `${isEquipped(e) ? '[착] ' : ''}${itemName(e)}`, 12, colorOf(e)).setOrigin(0, 0.5), 180);
     c.label(R + 145, y, statText(e), 11).setOrigin(1, 0.5);
     r.on('pointerup', () => { if (c.dragged || isAnyModalOpen()) return; c.pick = e.uid; c.confirm = ''; c.redraw(); });
   });

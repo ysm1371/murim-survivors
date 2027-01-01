@@ -1,3 +1,4 @@
+import { uiK } from './deviceProfile';
 import Phaser from 'phaser';
 import D from '../data/game.json';
 import type Battle from '../scenes/Battle';
@@ -14,7 +15,7 @@ export function createRadar(ui: Phaser.Scene, s: Battle) {
   const pool = Array.from({ length: 9 }, () => ui.add.image(0, 0, 'ui_oni').setDepth(1.6).setVisible(false));
   return () => {
     g.clear();
-    const a = safeArea(ui.scale), k = settings.uiScale, w = a.w / k, h = a.h / k, hero = s.hero;
+    const a = safeArea(ui.scale), k = uiK(), w = a.w / k, h = a.h / k, hero = s.hero;
     const marks: Mark[] = [], foes = s.foes.getChildren() as Sprite[];
     if (s.boss?.active) marks.push({ x: s.boss.x, y: s.boss.y, icon: 'ui_oni', color: 0xff3b3b, boss: true });
     for (const f of foes) {

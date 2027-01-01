@@ -60,6 +60,18 @@ canvas{display:block;image-rendering:pixelated}
 #bosswin button{display:block;width:100%;margin-top:8px;padding:10px 6px;border:1px solid #c9a45c;background:#2a2414;color:#fff6dd;font:15px Galmuri11,sans-serif}
 #bosswin button span{display:block;margin-top:3px;font-size:11px;color:#bbb}
 #bosswin button:disabled{opacity:.5}
+html.tablet #gear,html.tablet #fs{width:42px;height:42px}
+html.tablet #gear{right:calc(env(safe-area-inset-right) + 58px);background-size:36px}
+html.tablet #gear.solo{right:calc(env(safe-area-inset-right) + 8px)}
+html.tablet #settings>div{width:min(72vw,560px);max-height:88dvh}
+html.tablet #settings label{min-height:40px;font-size:15px}
+html.tablet #settings button{font-size:14px;padding:6px 4px}
+html.tablet #settings h2{font-size:19px}
+html.tablet #bosswin>div{width:min(60vw,440px)}
+html.tablet #dlg>div{width:min(70vw,520px)}
+html.tablet #train{top:calc(env(safe-area-inset-top) + 58px);font-size:13px}
+html.tablet #train>div{width:232px}
+html.tablet #train button{min-height:34px}
 </style>
 </head><body><div id="game"></div><div id="safe"></div><div id="splash" style="position:fixed;inset:0;z-index:30;background:#0f1114;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#ffe28a;font-size:22px;transition:opacity .2s">무림생존록<div style="width:180px;height:3px;background:#3b3f46"><div id="bar" style="width:0;height:100%;background:#c9a45c"></div></div></div>
 <script>

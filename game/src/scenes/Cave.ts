@@ -8,7 +8,6 @@ import META from '../data/meta.json';
 import SKILLS from '../data/skills.json';
 import { banLimit, load, persist } from '../systems/save';
 import { breakCost, breakthrough, breakPoints, freePoints, invest, realmName, resetTraits, tierOf } from '../systems/meta';
-import { safeArea, view } from '../systems/screen';
 import { gearView } from './GearView';
 import { archiveView } from './ArchiveView';
 import { syncQuests } from '../systems/quests';
@@ -41,14 +40,14 @@ export default class Cave extends Menu {
 
   /** 하단 대화창: 터치로 넘기고, 건너뛰기 가능. 다 보면 저장 */
   dialogue() {
-    const tall = this.portrait, a = safeArea(this.scale), from = this.children.length, talk = this.talks[0], cam = this.cameras.main;
+    const tall = this.portrait, a = this.area(), from = this.children.length, talk = this.talks[0], cam = this.cameras.main;
     // 세로: 화면 좌표(92vw)로 하단에 배치
-    const w = tall ? view.w : this.w, h = tall ? view.h - a.b : this.h, half = tall ? 88 : 64;
+    const w = tall ? this.vw : this.w, h = tall ? this.vh - a.b : this.h, half = tall ? 88 : 64;
     const next = (skip: boolean) => {
       if (!skip && ++this.line < talk.lines.length) return this.redraw();
       talk.done(); persist(); this.talks.shift(); this.line = 0; this.redraw();
     };
-    const shade = this.add.rectangle(tall ? 0 : cam.scrollX, tall ? 0 : cam.scrollY, view.w, view.h, 0x000000, 0.35).setOrigin(0).setInteractive();
+    const shade = this.add.rectangle(tall ? 0 : cam.scrollX, tall ? 0 : cam.scrollY, this.vw, this.vh, 0x000000, 0.35).setOrigin(0).setInteractive();
     let armed = false;
     shade.on('pointerdown', () => { armed = !isAnyModalOpen(); }).on('pointerup', () => { if (armed && !isAnyModalOpen()) next(false); });
     const bw = tall ? w * 0.92 : Math.min(w - 20, 520), y = h - half - 12, up = half - 18;
@@ -72,7 +71,7 @@ export default class Cave extends Menu {
   home() {
     const cam = this.cameras.main;
     if (!this.talks.length) return void this.scene.start('cave');
-    const { img } = this.cover('bg_cave', cam.scrollX, cam.scrollY, view.w, view.h);
+    const { img } = this.cover('bg_cave', cam.scrollX, cam.scrollY, this.vw, this.vh);
     if (this.portrait) this.bg.push(img);
   }
 

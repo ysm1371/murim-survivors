@@ -2,14 +2,14 @@ import type Phaser from 'phaser';
 
 export const FONT = 'Galmuri11, sans-serif';
 /** 설계 좌표(w×h, 가로 고정·짧은 변 360)와 실제 캔버스 배율(res, DPR 반영) */
-export const view = { w: 640, h: 360, res: 1, battle: false, fill: false };
+export const view = { w: 640, h: 360, res: 1, unit: 1, battle: false, fill: false };
 
 export function computeView(cssW: number, cssH: number) {
   // 메뉴는 가로 구도(세로에서는 여백 포함). 전투·타이틀·거점은 세로를 꽉 채움
   const portrait = cssH > cssW;
   // 전투는 세로에서 360×N 한손 구도
   if (portrait && (view.battle || view.fill)) {
-    view.w = 360; view.h = Math.round(cssH / (cssW / 360));
+    view.w = 360; view.h = Math.round(cssH / (cssW / 360)); view.unit = cssW / 360;
     view.res = Math.min((cssW / 360) * (window.devicePixelRatio || 1), 3200 / view.h);
     return [Math.round(view.w * view.res), Math.round(view.h * view.res)];
   }
@@ -17,6 +17,7 @@ export function computeView(cssW: number, cssH: number) {
   view.w = portrait ? 640 : Math.round(cssW / unit);
   view.h = portrait ? 360 : Math.round(cssH / unit);
   const shown = portrait ? cssW : view.w * unit;
+  view.unit = shown / view.w;
   view.res = Math.min((shown / view.w) * (window.devicePixelRatio || 1), (view.battle ? 1440 : 1080) / view.h);
   return [Math.round(view.w * view.res), Math.round(view.h * view.res)];
 }

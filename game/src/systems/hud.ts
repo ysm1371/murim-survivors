@@ -1,3 +1,4 @@
+import { isTablet, uiK } from './deviceProfile';
 import { maxLv } from './levels';
 import { mode } from './levels';
 import { load } from './save';
@@ -51,13 +52,15 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
   const seaText = ui.add.text(0, 0, '혈전 마장이 혈해 대폭발을 일으킵니다!', { fontFamily: FONT, resolution: view.res, fontSize: '14px', align: 'center', color: '#ffd0d0', backgroundColor: '#3f060ccc', padding: { x: 10, y: 8 }, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(5).setVisible(false);
   const bossFrame = ui.add.nineslice(0, 0, 'ui_bar', 0, 420, 32, 16, 16, 16, 16).setScale(0.5).setVisible(false).setDepth(1);
   g.setDepth(2);
-  const area = () => { const a = safeArea(ui.scale), k = settings.uiScale; return { w: a.w / k, h: a.h / k }; };
+  const area = () => { const a = safeArea(ui.scale), k = uiK(); return { w: a.w / k, h: a.h / k }; };
+  // 태블릿은 모서리에서 여백을 더 둠
+  const pad = () => isTablet() ? 14 : 0;
   const layout = () => {
     const { w, h } = area(), wide = w > h;
-    dash.at(w - 55, h - 75); jump.at(w - 122, h - 42);
+    dash.at(w - 55 - pad(), h - 75 - pad()); jump.at(w - 122 - pad(), h - 42 - pad());
     const top = wide ? (s.training ? 180 : 110) : 140;
-    speed.at(w - 28, top); aim.at(w - 28, top + 46);
-    const a = safeArea(ui.scale), k = settings.uiScale;
+    speed.at(w - 28 - pad(), top); aim.at(w - 28 - pad(), top + 46);
+    const a = safeArea(ui.scale), k = uiK();
     band.setPosition(-a.l / k, -a.t / k).setSize(view.w / k, a.t / k + 28);
     bossName.setPosition(w / 2, wide ? 46 : 124);
     badge.setPosition(w / 2, wide ? 52 : 90);
@@ -76,7 +79,7 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
   };
   const showCutin = (info: { key: string; name: string; line: string; stage: string; tier: number }) => {
     clearCutin();
-    const { w, h } = area(), a = safeArea(ui.scale), k = settings.uiScale, full = view.w / k, x0 = -a.l / k;
+    const { w, h } = area(), a = safeArea(ui.scale), k = uiK(), full = view.w / k, x0 = -a.l / k;
     const color = ({ bamboo: 0x48d8b0, canyon: 0xffa030, battlefield: 0xe02838, ice: 0x70d8ff } as Record<string, number>)[info.stage] ?? 0x48d8b0;
     // 넓은 화면에서는 가운데 520px 안에 배치. 글자는 포트레이트(폭 141px) 바깥에서 시작
     const block = Math.min(w, 520), left = (w - block) / 2, cx = left + 74, tx = left + 148, tw = block - 156;
@@ -117,7 +120,7 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     top.setText(`Lv.${s.level}${s.level >= maxLv() ? ' (MAX)' : ''}  ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}  처치 ${s.kills}  은자 ${Math.floor(s.silver)}${s.boss ? '  · 보스전' : ''}${mode.sura ? '  [수라]' : ''}`);
     pill.setVisible(!s.honwonUsed && load().honwondan > 0);
     // 비급은 상단 바에서 혼원단(없으면 상태 글자) 오른쪽. 우측 상단 DOM 버튼을 피해 자리가 모자라면 글자를 줄임
-    const sa = safeArea(ui.scale), us = settings.uiScale, gear = document.getElementById('gear')?.getBoundingClientRect();
+    const sa = safeArea(ui.scale), us = uiK(), gear = document.getElementById('gear')?.getBoundingClientRect();
     const limit = gear?.width ? Math.min(w - 4, (gear.left * view.w / window.innerWidth - sa.l) / us - 4) : w - 4;
     const room = () => limit - top.x - (pill.visible ? 28 : 8) - 21 - scText.width;
     scText.setText(`비급 ${s.scrolls}`);
@@ -131,7 +134,7 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
     const stageText = s.ice ? iceStatus(s) : s.buff > 0 && orb ? `혈기 ${Math.ceil(s.buff)}초 (피해+${Math.round(orb.dmg * 100)}%·공속+${Math.round(orb.atkSpeed * 100)}%)` : '';
     buff.setColor(s.ice ? '#9fe0ff' : '#ff6070').setText([stageText, buffStatus(s)].filter(Boolean).join(' · '));
     raid.setVisible(s.time_ < s.raidWarn).setPosition(w / 2, h * (w > h ? 0.2 : 0.23));
-    const a = safeArea(ui.scale), k = settings.uiScale, full = view.w / k, x0 = -a.l / k;
+    const a = safeArea(ui.scale), k = uiK(), full = view.w / k, x0 = -a.l / k;
     g.clear().fillStyle(0x222233).fillRect(x0, -a.t / k, full, 6).fillStyle(s.level >= maxLv() ? 0xffd35a : 0x5ad1ff).fillRect(x0, -a.t / k, full * s.xp / needXp(s.level), 6);
     const pie = (x: number, y: number, r: number, ratio: number) => {
       if (ratio <= 0) return;
@@ -156,8 +159,8 @@ export function createHud(ui: Phaser.Scene, s: Battle) {
       if ((s.skillBuffs[o.id]?.on ?? 0) > 0) g.lineStyle(3, o.id === 'cheonsal_aura' ? 0xff4060 : 0x40f0ff).strokeRect(u.x - 14, u.y - 14, 28, 28);
       if (k.cooldown && o.id !== 'meteor_flash' && o.id !== 'samjae_array') pie(u.x, u.y, 12, o.cd / cooldownOf(s, o.id));
     });
-    pie(w - 55, h - 75, 28, s.dashCd / s.dashMax);
-    pie(w - 122, h - 42, 28, s.jumpCd / (D.player.jumpCooldown * s.cdMult));
+    pie(w - 55 - pad(), h - 75 - pad(), 28, s.dashCd / s.dashMax);
+    pie(w - 122 - pad(), h - 42 - pad(), 28, s.jumpCd / (D.player.jumpCooldown * s.cdMult));
     // 예고 1.2초 + 폭풍 초반까지 배너 유지
     despText.setVisible(!!s.ice && (s.ice.despWait > 0 || s.ice.desp > 2.2)).setPosition(w / 2, h * 0.42);
     const b = s.boss;

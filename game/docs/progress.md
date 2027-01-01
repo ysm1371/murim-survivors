@@ -507,3 +507,4 @@
 
 - audio-banner-fix-02 (v1.5.10, 2027-01-01): BGM 합성 교체(각진 파형 제거·전용 lowpass/지연/컴프 체인·악기 5종·11곡 템포/음계 정리), 미니멀 검기형 배너 재구현(Noto Serif KR), 태극혜검 발동·타격음 교체, 효과음 음량 상향·빙룡/벽력 lowpass. check-assets 통과, tsc·build·실기기·청음 미확인
 - vfx-sharp-polish-08 (v1.5.11, 2027-01-01): 제왕·매화 타겟 타격 +40%, 제왕 일섬 슬림화·사선 절단선, 팔괘 0.26초 확장·폭격 강화, 빙룡 구형 몸통 삭제·pfx_ice_spike, 혈해 궤적 슬림화, 벽력 손 대도 스윙
+- ui-responsive-save-01 (v1.5.12, 2027-01-01): 버전 표시 일원화(package.json→GAME_VERSION), 폰/태블릿 자동 판별·수동 전환·태블릿 줌/UI 상한, MRSL 세이브 코드·파일 이관, 배너 끝글자 굵기 수정. check-assets 통과, tsc·build·실기기 미확인

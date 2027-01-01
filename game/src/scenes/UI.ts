@@ -1,3 +1,4 @@
+import { isTablet, tabletShrink, uiK } from '../systems/deviceProfile';
 import Phaser from 'phaser';
 import type Battle from './Battle';
 import MERGES from '../data/merges.json';
@@ -8,7 +9,6 @@ import { areaBanner } from '../systems/banner';
 import { createRadar } from '../systems/radar';
 import { createInput } from '../systems/input';
 import { FONT, onResize, safeArea, view } from '../systems/screen';
-import { settings } from '../systems/settings';
 import { createAtmosphere } from '../systems/atmosphere';
 import { stormPower } from '../systems/stages/icePlains';
 import { lvText, hitPower, hitsOf, totalPower, venomRate } from '../systems/levels';
@@ -36,14 +36,14 @@ export default class UI extends Phaser.Scene {
     this.manageTab = 'ban'; this.reservePool = undefined;
     // UI 카메라: 캔버스 배율 × 사용자 UI 크기
     const fit = () => {
-      const a = safeArea(this.scale), k = settings.uiScale;
+      const a = safeArea(this.scale), k = uiK();
       this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0).setZoom(view.res * k).setScroll(-a.l / k, -a.t / k);
     };
     fit();
     const hud = createHud(this, this.s);
     const banner = areaBanner(this, this.s.area);
     const radar = createRadar(this, this.s);
-    const air = createAtmosphere(this, this.s.stage, () => ({ w: view.w / settings.uiScale, h: view.h / settings.uiScale }), () => stormPower(this.s));
+    const air = createAtmosphere(this, this.s.stage, () => ({ w: view.w / uiK(), h: view.h / uiK() }), () => stormPower(this.s));
     const input = createInput(this, this.s, () => !!this.modal);
     this.release = input.release;
     this.refresh = () => { input.poll(); hud.draw(); radar(); if (!this.s.paused && !this.s.over) air.update(Math.min(this.game.loop.delta, 50) / 1000); };
@@ -71,7 +71,7 @@ export default class UI extends Phaser.Scene {
 
   /** 현재 모달 위에 확인창. 뒤쪽 입력은 가림막이 막음 */
   private confirm(message: string, yes: string, onYes: () => void, cw?: number, ch?: number) {
-    const k = this.modal!.scaleX, w = cw ?? view.w / settings.uiScale / k, h = ch ?? view.h / settings.uiScale / k;
+    const k = this.modal!.scaleX, w = cw ?? view.w / uiK() / k, h = ch ?? view.h / uiK() / k;
     const box = this.add.container(0, 0);
     const text = (x: number, y: number, t: string, px: number, color = '#ffffff') =>
       this.add.text(x, y, t, { fontFamily: FONT, resolution: view.res, fontSize: `${px}px`, color, align: 'center', wordWrap: { width: 260, useAdvancedWrap: true } }).setOrigin(0.5);
@@ -106,13 +106,13 @@ export default class UI extends Phaser.Scene {
   }
 
   private drawSkills() {
-    const k = settings.uiScale, w = view.w / k, h = view.h / k;
+    const k = uiK(), w = view.w / k, h = view.h / k;
     const c = this.modal = this.add.container(0, 0).setDepth(1000);
     const bg = this.add.rectangle(w / 2, h / 2, w * 2, h * 2, 0x07080a, 0.94).setInteractive().once('pointerdown', () => { this.close(); this.s.setPaused(false); });
     c.add(bg);
     // 목록이 화면보다 길면 내용만 줄여 해제 버튼이 잘리지 않게 함
     const body = this.add.container(0, 0); c.add(body);
-    const line = (y: number, t: string, color: string) => body.add(this.add.text(w / 2, y, t, { fontFamily: FONT, resolution: view.res, fontSize: '12px', color, align: 'center', wordWrap: { width: w - 24 } }).setOrigin(0.5, 0));
+    const line = (y: number, t: string, color: string) => body.add(this.add.text(w / 2, y, t, { fontFamily: FONT, resolution: view.res, fontSize: '12px', color, align: 'center', wordWrap: { width: Math.min(w - 24, 560), useAdvancedWrap: true } }).setOrigin(0.5, 0));
     line(16, '보유 무공 (화면을 누르면 계속)', '#ffe28a');
     let y = 44;
     const isP = (id: string) => SKILLS.some(x => x.id === id && !x.act);
@@ -157,11 +157,11 @@ export default class UI extends Phaser.Scene {
 
   render() {
     this.clear();
-    const s = this.s, a = safeArea(this.scale), ui = settings.uiScale;
+    const s = this.s, a = safeArea(this.scale), ui = uiK();
     // 카드는 설계 크기 그대로 (UI 크기 설정과 무관). 좌표는 안전 영역 기준
     const wide = a.w > a.h;
     // 태블릿 세로처럼 높이가 모자라면 창 전체를 비율대로 줄임
-    const fit = Math.min(1, a.h / (wide ? 340 : 600)), w = a.w / fit, h = a.h / fit;
+    const fit = Math.min(1, a.h / (wide ? 340 : 600), tabletShrink(1.6)), w = a.w / fit, h = a.h / fit;
     const c = this.modal = this.add.container(0, 0).setScale(fit / ui).setDepth(1000);
     const picks = this.add.container(0, 0);
     const rect = (into: Phaser.GameObjects.Container, x: number, y: number, rw: number, rh: number, color: number, alpha = 1) => { const r = this.add.rectangle(x, y, rw, rh, color, alpha); into.add(r); return r; };

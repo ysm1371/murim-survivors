@@ -203,16 +203,40 @@ export async function resetSave() {
   cache = undefined;
 }
 
-export function exportCode() {
-  const bytes = new TextEncoder().encode(JSON.stringify(load()));
-  return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
+const PREFIX = 'MRSL:';
+/** FNV-1a 32비트: 복사 중 잘리거나 바뀐 코드를 걸러냄 */
+function checksum(s: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-/** 잘못된 코드면 예외. 기존 저장은 백업 후 교체 */
-export function importCode(code: string) {
-  const bin = atob(code.replace(/\s/g, ''));
-  const next = sanitize(JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)))));
-  try { const old = localStorage.getItem(KEY); if (old) localStorage.setItem(`${KEY}-backup`, old); } catch { saveFailed = true; }
+export function exportCode() {
+  const bytes = new TextEncoder().encode(JSON.stringify(load()));
+  const body = btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
+  return `${PREFIX}${checksum(body)}:${body}`;
+}
+
+/** 검증만 하고 저장은 건드리지 않음. 잘못된 코드면 예외. 접두어 없는 예전 코드도 허용 */
+export function decodeCode(code: string): Save {
+  let body = code.replace(/\s/g, '');
+  if (body.startsWith(PREFIX)) {
+    const [sum, data, ...rest] = body.slice(PREFIX.length).split(':');
+    if (!data || rest.length || checksum(data) !== sum) throw new Error('체크섬 불일치');
+    body = data;
+  }
+  const bin = atob(body);
+  const raw = obj(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, c => c.charCodeAt(0)))));
+  if (typeof raw.realm !== 'number') throw new Error('세이브 데이터 아님');
+  return sanitize(raw);
+}
+
+/** 기존 저장은 백업 키에 남긴 뒤 교체. 쓰기에 실패하면 예외를 내고 기존 저장 유지 */
+export async function importCode(code: string) {
+  const next = decodeCode(code), raw = JSON.stringify(next);
+  const old = localStorage.getItem(KEY);
+  if (old) localStorage.setItem(`${KEY}-backup`, old);
+  localStorage.setItem(KEY, raw);
   cache = next;
-  persist();
+  await backup(raw);
 }
