@@ -1,30 +1,42 @@
 /** 지형지물 밑동의 원형 충돌. 모든 좌표는 발밑 기준 */
 export interface Obstacle { x: number; y: number; r: number; /** 점프·대시로 통과할 수 있는 지형 */ vault?: boolean }
-const CELL = 128, key = (i: number, j: number) => `${i},${j}`;
+const CELL = 128, key = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+const NONE: readonly Obstacle[] = [];
 /** 주인공 발밑 충돌 반경 */
 export const HERO_R = 8;
 
 export class Field {
   list: Obstacle[] = [];
-  private grid = new Map<string, Obstacle[]>();
+  private grid = new Map<number, Obstacle[]>();
+  /** 셀별 3×3 이웃 목록. add/remove 때만 갱신 */
+  private around = new Map<number, readonly Obstacle[]>();
 
   add(o: Obstacle) {
     this.list.push(o);
-    const k = key(Math.floor(o.x / CELL), Math.floor(o.y / CELL));
+    const i = Math.floor(o.x / CELL), j = Math.floor(o.y / CELL), k = key(i, j);
     const cell = this.grid.get(k);
     if (cell) cell.push(o); else this.grid.set(k, [o]);
+    this.refresh(i, j);
   }
 
   remove(o: Obstacle) {
     this.list = this.list.filter(v => v !== o);
-    const k = key(Math.floor(o.x / CELL), Math.floor(o.y / CELL));
+    const i = Math.floor(o.x / CELL), j = Math.floor(o.y / CELL), k = key(i, j);
     this.grid.set(k, (this.grid.get(k) ?? []).filter(v => v !== o));
+    this.refresh(i, j);
+  }
+
+  /** 셀 (i, j)가 바뀌면 그 셀을 이웃으로 보는 3×3 셀의 캐시를 새 배열로 교체 */
+  private refresh(i: number, j: number) {
+    for (let x = i - 1; x <= i + 1; x++) for (let y = j - 1; y <= j + 1; y++) {
+      const out: Obstacle[] = [];
+      for (let a = x - 1; a <= x + 1; a++) for (let b = y - 1; b <= y + 1; b++) out.push(...this.grid.get(key(a, b)) ?? []);
+      this.around.set(key(x, y), out);
+    }
   }
 
   private near(x: number, y: number) {
-    const i = Math.floor(x / CELL), j = Math.floor(y / CELL), out: Obstacle[] = [];
-    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) out.push(...this.grid.get(key(a, b)) ?? []);
-    return out;
+    return this.around.get(key(Math.floor(x / CELL), Math.floor(y / CELL))) ?? NONE;
   }
 
   /**
