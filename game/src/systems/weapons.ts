@@ -217,19 +217,20 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
   };
   const slashed = new Set<Sprite>();
-  // 슥-삭-삭: [시각, 전방 오프셋, 폭, 상하 반전, 각도 보정, 재생 ms, 피해 계수]
+  // 슥-삭-삭: [시각, 전방 오프셋, 폭(네이티브 64px 기준 0.75~1.12배), 상하 반전, 각도 보정, 재생 ms, 피해 계수]
+  const reapArea = Math.min(s.stats.area, 1.2);
   const reaps: [number, number, number, boolean, number, number, number][] = [
-    [0, 22, 118, false, 0.22, 185, 0.32],
-    [0.065, 26, 128, true, -0.22, 185, 0.32],
-    [0.13, 36, 146, false, 0.14, 215, 0.36],
+    [0, 18, 48, false, 0.58, 125, 0.32],
+    [0.06, 22, 54, true, -0.58, 125, 0.32],
+    [0.12, 28, 60, false, 0, 145, 0.36],
   ];
   reaps.forEach(([at, off, w, flipY, tilt, ms, mul], n) => s.later(at, () => {
     const vx = x + c * off, vy = y + v * off - 4, last = n === reaps.length - 1;
-    pfx(s, 'blood_reap', vx, vy, { w: w * s.stats.area, rot: a + tilt, ms, depth: 6.55, alpha: 0.94 })?.setFlipY(flipY);
+    pfx(s, 'blood_reap', vx, vy, { w: w * reapArea, rot: a + tilt, ms, depth: 6.55, alpha: 0.94 })?.setFlipY(flipY);
     sfx('blood_slash');
     for (let j = 0; j < 4; j++) px(s, vx, vy, j % 2 ? 0xff6870 : 0x8f0a1c, Phaser.Math.Between(-26, 26), Phaser.Math.Between(-22, 12), 200, 2);
     // 1~2타 흔들림은 다음 타 전에 끝나야 다음 흔들림이 적용됨
-    s.cameras.main.shake(last ? 75 : 55, last ? 0.0045 : 0.0025);
+    s.cameras.main.shake(last ? 70 : 45, last ? 0.004 : 0.0022);
     for (const f of foes(s)) {
       const d = dist(x, y, f.x, bodyY(f));
       if (d > slashR + 12 || (d > 46 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(bodyY(f) - y, f.x - x) - a)) > Math.PI * 0.13)) continue;
