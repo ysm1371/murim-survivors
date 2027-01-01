@@ -1,0 +1,6 @@
+{
+ "box": {"hp":15, "interval":30, "count":[1,2], "max":6, "near":90, "far":200},
+ "table": [["silver",50],["gourd",25],["magnet",19],["stone",10]],
+ "boxSilver": [15,30], "mobSilver": [1,3], "bossSilver": 150, "gourdHeal": 0.25,
+ "maxSilver": 150, "maxXp": 210, "xpTiers": [{"v":5,"scale":1.2,"tint":8383743},{"v":20,"scale":1.35,"tint":16766282}]
+}

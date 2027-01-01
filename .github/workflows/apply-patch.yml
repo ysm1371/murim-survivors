@@ -1,0 +1,266 @@
+name: apply-patch
+on:
+  push:
+    branches: [main]
+    paths: ['patches/*.zip']
+  workflow_dispatch:
+
+concurrency:
+  group: apply-patch
+  queue: max
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      has_patch: ${{ steps.find.outputs.has_patch }}
+      verified_sha: ${{ steps.find.outputs.verified_sha }}
+      patch_sha256: ${{ steps.find.outputs.patch_sha256 }}
+      patch_path: ${{ steps.find.outputs.patch_path }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find patch
+        id: find
+        run: |
+          shopt -s nullglob
+          files=(patches/*.zip)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "has_patch=false" >> "$GITHUB_OUTPUT"
+            echo "적용할 패치가 없습니다." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          fail() {
+            {
+              echo "## ❌ $1"
+              echo "남아 있는 파일:"
+              printf -- '- `%s`\n' "${files[@]}"
+              echo
+              echo "삭제 방법: [patches 폴더](https://github.com/$GITHUB_REPOSITORY/tree/main/patches) → 파일 선택 → ··· → Delete file → Commit."
+              echo "모두 지운 뒤 새 패치를 \`patch.zip\` 이름으로 올리세요."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          [ "${#files[@]}" -eq 1 ] || fail "패치 ZIP이 ${#files[@]}개입니다. 1개만 있어야 합니다."
+          [[ "${files[0]}" =~ ^patches/[A-Za-z0-9\ ._\(\)-]+\.zip$ ]] || fail "파일 이름에 허용되지 않는 글자가 있습니다."
+          {
+            echo "has_patch=true"
+            echo "verified_sha=$(git rev-parse HEAD)"
+            echo "patch_sha256=$(sha256sum "${files[0]}" | cut -d' ' -f1)"
+            echo "patch_path=${files[0]}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate and apply patch
+        if: steps.find.outputs.has_patch == 'true'
+        env:
+          PATCH_PATH: ${{ steps.find.outputs.patch_path }}
+          PATCH_SHA256: ${{ steps.find.outputs.patch_sha256 }}
+        run: &apply_script |
+          cat > "$RUNNER_TEMP/apply.py" <<'PY'
+          import hashlib, json, os, re, subprocess, sys, zipfile
+
+          path = os.environ['PATCH_PATH']
+          AREAS = 'game/tools/areas.json'
+          NAMES = ('combat', 'stages', 'meta-ui', 'assets', 'core', 'docs', 'infra')
+
+          def fail(msg):
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as s:
+                  s.write(f'## ❌ 패치 검증 실패\n{msg}\n\n남은 파일: `{path}`\n\n'
+                          '수정한 패치를 `patches/patch.zip` 이름으로 다시 올리면 덮어써집니다. '
+                          '다른 이름의 파일이 남아 있으면 patches 폴더에서 Delete file로 지우세요.\n')
+              sys.exit(f'ERROR: {msg}')
+
+          def need(cond, msg):
+              if not cond:
+                  fail(msg)
+
+          def git(*args):
+              return subprocess.run(['git', '-c', 'core.quotepath=off', *args], capture_output=True, text=True)
+
+          def safe(p):
+              parts = p.split('/')
+              return (p.startswith('game/') and '\\' not in p and p.isprintable()
+                      and not any(x in ('', '.', '..', '.git', '.github') for x in parts)
+                      and not p.startswith(('game/node_modules/', 'game/dist/', 'game/.fx-tmp/'))
+                      and p != 'game/tools/asset-index.json')
+
+          def match(p, pattern):
+              rx = re.escape(pattern).replace(r'\*\*', '.*').replace(r'\*', '[^/]*')
+              return re.fullmatch(rx, p) is not None
+
+          raw = open(path, 'rb').read()
+          need(hashlib.sha256(raw).hexdigest() == os.environ['PATCH_SHA256'], '검증 뒤 패치 파일이 바뀌었습니다.')
+          try:
+              z = zipfile.ZipFile(path)
+              infos = [i for i in z.infolist() if not i.filename.endswith('/')]
+              need(sum(i.file_size for i in infos) < 100_000_000, '압축 해제 크기가 너무 큽니다.')
+              data = {}
+              for i in infos:
+                  n = i.filename
+                  need(n == 'patch-manifest.json' or safe(n), f'허용되지 않는 경로: {n}')
+                  need((i.external_attr >> 16) & 0o170000 != 0o120000, f'심볼릭 링크 금지: {n}')
+                  need(n not in data, f'중복 항목: {n}')
+                  data[n] = z.read(i)
+              m = json.loads(data.pop('patch-manifest.json'))
+              patch_id, version, area, base = (m[k] for k in ('patchId', 'version', 'area', 'baseCommit'))
+              listed = {f['path']: f['sha256'] for f in m['files']}
+              need(len(listed) == len(m['files']), 'files에 중복 경로가 있습니다.')
+              delete = m['delete']
+              cross = m['crossAreaFiles']
+              need(isinstance(delete, list) and isinstance(cross, list), 'delete와 crossAreaFiles는 배열이어야 합니다.')
+              need(all(isinstance(c.get('reason'), str) and c['reason'].strip() for c in cross), 'crossAreaFiles마다 reason이 필요합니다.')
+              cross = {c['path'] for c in cross}
+          except (zipfile.BadZipFile, KeyError, ValueError, TypeError, AttributeError) as e:
+              fail(f'ZIP 또는 patch-manifest.json 형식 오류: {e!r}')
+
+          def rule(value, rx, name):
+              need(isinstance(value, str) and re.fullmatch(rx, value), f'{name} 형식 오류')
+
+          rule(patch_id, r'[A-Za-z0-9][A-Za-z0-9_-]{1,62}[A-Za-z0-9]', 'patchId')
+          rule(version, r'[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+)?', 'version')
+          rule(base, r'[0-9a-f]{40}', 'baseCommit')
+          need(area in NAMES, 'area 값이 허용 목록에 없습니다.')
+
+          need(set(listed) == set(data), 'files 목록과 ZIP 안의 game/ 파일이 일치하지 않습니다.')
+          for p, b in data.items():
+              need(hashlib.sha256(b).hexdigest() == listed[p], f'sha256 불일치: {p}')
+          need(len(set(delete)) == len(delete), 'delete에 중복 경로가 있습니다.')
+          for p in delete:
+              need(isinstance(p, str) and safe(p) and '*' not in p and '?' not in p, f'삭제할 수 없는 경로: {p}')
+              need(p != AREAS, 'areas.json은 삭제할 수 없습니다.')
+              need(p not in data, f'files와 delete에 동시에 있습니다: {p}')
+              need(os.path.isfile(p) and git('ls-files', '--error-unmatch', '--', p).returncode == 0, f'삭제 대상이 없습니다: {p}')
+          targets = set(data) | set(delete)
+          need(targets, '변경할 파일이 없습니다.')
+
+          need(git('merge-base', '--is-ancestor', base, 'HEAD').returncode == 0, 'baseCommit이 main의 조상이 아닙니다.')
+          diff = git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD')
+          need(diff.returncode == 0, 'git diff 실패')
+          stale = sorted(targets & set(diff.stdout.split('\0')))
+          need(not stale, '옛 code-pack으로 만든 패치입니다. 그 사이 바뀐 파일: ' + ', '.join(stale))
+          log = git('log', '-F', f'--grep=[{patch_id}]', '--format=%H')
+          need(log.returncode == 0 and not log.stdout.strip(), f'이미 적용한 patchId입니다: {patch_id}')
+
+          # 영역 잠금: 반드시 패치 적용 전(HEAD)의 areas.json을 사용
+          def check_areas(a):
+              need(isinstance(a, dict) and isinstance(a.get('common'), list)
+                   and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in a.values()),
+                   'areas.json 형식 오류')
+
+          old = git('show', f'HEAD:{AREAS}')
+          if old.returncode == 0:
+              a = json.loads(old.stdout)
+              check_areas(a)
+              allowed = a['common'] + a.get(area, [])
+              bad = sorted(p for p in targets if p not in cross and not any(match(p, x) for x in allowed))
+              need(not bad, f'영역 잠금 위반(area={area}): ' + ', '.join(bad))
+          else:
+              need(not git('log', '-1', '--format=%H', '--', AREAS).stdout.strip(), 'areas.json이 사라졌습니다.')
+              print('::warning::areas.json 도입 전이라 영역 검사를 건너뜁니다.')
+          if AREAS in data:
+              try:
+                  check_areas(json.loads(data[AREAS]))
+              except ValueError:
+                  fail('새 areas.json이 올바른 JSON이 아닙니다.')
+
+          root = os.path.realpath('.')
+          for p in delete:
+              os.remove(p)
+          for p, b in data.items():
+              need(os.path.realpath(p) == os.path.join(root, p), f'링크를 거치는 경로: {p}')
+              os.makedirs(os.path.dirname(p), exist_ok=True)
+              with open(p, 'wb') as f:
+                  f.write(b)
+          need(git('status', '--porcelain', '--', 'game').stdout.strip(), '적용해도 바뀌는 내용이 없습니다.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
+              o.write(f'area={area}\nversion={version}\npatch_id={patch_id}\n')
+          PY
+          python3 "$RUNNER_TEMP/apply.py"
+
+      - uses: actions/setup-node@v7
+        if: steps.find.outputs.has_patch == 'true'
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Build check
+        if: steps.find.outputs.has_patch == 'true'
+        working-directory: game
+        run: |
+          log="$RUNNER_TEMP/build.log"
+          if ! { node tools/check-assets.mjs && npm ci && npm run build; } 2>&1 | tee "$log"; then
+            {
+              echo "## ❌ 빌드 검증 실패 (main은 바뀌지 않았습니다)"
+              echo '```text'
+              tail -n 60 "$log"
+              echo '```'
+              echo "이 내용을 복사해 수정 패치를 요청하고, 새 파일은 \`patches/patch.zip\` 이름으로 올리세요."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+  commit:
+    needs: verify
+    if: needs.verify.outputs.has_patch == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      new_sha: ${{ steps.push.outputs.new_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.verified_sha }}
+          fetch-depth: 0
+
+      - name: Revalidate and apply patch
+        id: apply
+        env:
+          PATCH_PATH: ${{ needs.verify.outputs.patch_path }}
+          PATCH_SHA256: ${{ needs.verify.outputs.patch_sha256 }}
+        run: *apply_script
+
+      - name: Commit, tag and push
+        id: push
+        env:
+          PATCH_PATH: ${{ needs.verify.outputs.patch_path }}
+          AREA: ${{ steps.apply.outputs.area }}
+          VERSION: ${{ steps.apply.outputs.version }}
+          PATCH_ID: ${{ steps.apply.outputs.patch_id }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm -q -- "$PATCH_PATH"
+          git add -A -- game
+          git commit -q -m "patch($AREA): $VERSION [$PATCH_ID]"
+          TAG="patch-$VERSION-$PATCH_ID"
+          git tag -a "$TAG" -m "$TAG"
+          if ! git push --atomic origin HEAD:main "refs/tags/$TAG"; then
+            echo "## ❌ push 실패: 검증 중에 main이 바뀌었거나 태그가 이미 있습니다. Actions에서 apply-patch → Run workflow로 다시 실행하세요." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "new_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [verify, commit]
+    if: needs.verify.outputs.has_patch == 'true'
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ needs.commit.outputs.new_sha }}

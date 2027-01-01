@@ -1,0 +1,540 @@
+{
+ "margin": 40,
+ "base": 1,
+ "perMin": 0.6,
+ "max": 300,
+ "bossAt": 600,
+ "bossSpawnRate": 0.3,
+ "stages": {
+  "hwasan": [{"from": 0, "mix": {"hwasan_disciple": 6, "hwasan_duelist": 4}}, {"from": 90, "mix": {"hwasan_disciple": 4, "hwasan_duelist": 3, "hwasan_taoist": 3}}, {"from": 180, "mix": {"hwasan_disciple": 3, "hwasan_duelist": 3, "hwasan_taoist": 3, "hwasan_elder": 1}}, {"from": 330, "mix": {"hwasan_disciple": 2, "hwasan_duelist": 4, "hwasan_taoist": 3, "hwasan_elder": 2}}],
+  "namgung": [{"from": 0, "mix": {"namgung_disciple": 6, "namgung_duelist": 4}}, {"from": 90, "mix": {"namgung_disciple": 4, "namgung_duelist": 3, "namgung_cultivator": 3}}, {"from": 210, "mix": {"namgung_disciple": 3, "namgung_duelist": 4, "namgung_cultivator": 3}}, {"from": 360, "mix": {"namgung_disciple": 3, "namgung_duelist": 4, "namgung_cultivator": 4}}],
+  "bamboo": [
+   {
+    "from": 0,
+    "mix": {
+     "jiangshi": 1
+    }
+   },
+   {
+    "from": 120,
+    "mix": {
+     "jiangshi": 6,
+     "wraith": 4
+    }
+   },
+   {
+    "from": 240,
+    "mix": {
+     "jiangshi": 5,
+     "wraith": 3,
+     "bandit": 2
+    }
+   },
+   {
+    "from": 360,
+    "mix": {
+     "jiangshi": 4,
+     "wraith": 3,
+     "bandit": 2,
+     "taoist": 1
+    }
+   }
+  ],
+  "canyon": [
+   {
+    "from": 0,
+    "mix": {
+     "bandit": 1
+    }
+   },
+   {
+    "from": 90,
+    "mix": {
+     "bandit": 7,
+     "spearman": 3
+    }
+   },
+   {
+    "from": 240,
+    "mix": {
+     "bandit": 5,
+     "spearman": 3,
+     "taoist": 2
+    }
+   },
+   {
+    "from": 420,
+    "mix": {
+     "bandit": 4,
+     "spearman": 4,
+     "taoist": 3
+    }
+   }
+  ],
+  "battlefield": [
+   {
+    "from": 0,
+    "mix": {
+     "blooddemon": 1
+    }
+   },
+   {
+    "from": 120,
+    "mix": {
+     "blooddemon": 8,
+     "sorcerer": 2
+    }
+   },
+   {
+    "from": 360,
+    "mix": {
+     "blooddemon": 7,
+     "sorcerer": 3
+    }
+   }
+  ],
+  "ice": [
+   {
+    "from": 0,
+    "mix": {
+     "frost_wolf": 5,
+     "ice_guard": 5
+    }
+   },
+   {
+    "from": 90,
+    "mix": {
+     "frost_wolf": 4,
+     "ice_guard": 3,
+     "ice_lancer": 3
+    }
+   },
+   {
+    "from": 210,
+    "mix": {
+     "frost_wolf": 3,
+     "ice_guard": 3,
+     "ice_lancer": 2,
+     "ice_sorcerer": 2
+    }
+   },
+   {
+    "from": 360,
+    "mix": {
+     "frost_wolf": 3,
+     "ice_guard": 3,
+     "ice_lancer": 3,
+     "ice_sorcerer": 3
+    }
+   }
+  ]
+ },
+ "rush": {
+  "hwasan": [{"at": 180, "groups": [{"type": "hwasan_duelist", "n": 6, "swift": true}, {"type": "hwasan_taoist", "n": 2}, {"type": "hwasan_disciple", "n": 1, "elite": true}]}, {"at": 300, "groups": [{"type": "hwasan_duelist", "n": 8, "swift": true}, {"type": "hwasan_taoist", "n": 3}, {"type": "hwasan_disciple", "n": 1, "elite": true}, {"type": "hwasan_duelist", "n": 1, "elite": true}]}, {"at": 420, "groups": [{"type": "hwasan_duelist", "n": 10, "swift": true}, {"type": "hwasan_taoist", "n": 4}, {"type": "hwasan_disciple", "n": 1, "elite": true}, {"type": "hwasan_duelist", "n": 1, "elite": true}]}, {"at": 540, "groups": [{"type": "hwasan_duelist", "n": 12, "swift": true}, {"type": "hwasan_taoist", "n": 5}, {"type": "hwasan_disciple", "n": 2, "elite": true}, {"type": "hwasan_duelist", "n": 1, "elite": true}]}],
+  "namgung": [{"at": 180, "groups": [{"type": "namgung_duelist", "n": 6, "swift": true}, {"type": "namgung_cultivator", "n": 2}, {"type": "namgung_disciple", "n": 1, "elite": true}]}, {"at": 300, "groups": [{"type": "namgung_duelist", "n": 8, "swift": true}, {"type": "namgung_cultivator", "n": 3}, {"type": "namgung_disciple", "n": 1, "elite": true}, {"type": "namgung_duelist", "n": 1, "elite": true}]}, {"at": 420, "groups": [{"type": "namgung_duelist", "n": 10, "swift": true}, {"type": "namgung_cultivator", "n": 4}, {"type": "namgung_disciple", "n": 1, "elite": true}, {"type": "namgung_duelist", "n": 1, "elite": true}]}, {"at": 540, "groups": [{"type": "namgung_duelist", "n": 12, "swift": true}, {"type": "namgung_cultivator", "n": 5}, {"type": "namgung_disciple", "n": 2, "elite": true}, {"type": "namgung_duelist", "n": 1, "elite": true}]}],
+  "bamboo": [
+   {
+    "at": 180,
+    "groups": [
+     {
+      "type": "wraith",
+      "n": 6,
+      "swift": true
+     },
+     {
+      "type": "taoist",
+      "n": 2
+     },
+     {
+      "type": "jiangshi",
+      "n": 1,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 300,
+    "groups": [
+     {
+      "type": "wraith",
+      "n": 8,
+      "swift": true
+     },
+     {
+      "type": "taoist",
+      "n": 3
+     },
+     {
+      "type": "jiangshi",
+      "n": 2,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 420,
+    "groups": [
+     {
+      "type": "wraith",
+      "n": 10,
+      "swift": true
+     },
+     {
+      "type": "taoist",
+      "n": 4
+     },
+     {
+      "type": "jiangshi",
+      "n": 2,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 540,
+    "groups": [
+     {
+      "type": "wraith",
+      "n": 12,
+      "swift": true
+     },
+     {
+      "type": "taoist",
+      "n": 5
+     },
+     {
+      "type": "jiangshi",
+      "n": 3,
+      "elite": true
+     }
+    ]
+   }
+  ],
+  "canyon": [
+   {
+    "at": 180,
+    "groups": [
+     {
+      "type": "wraith",
+      "n": 6,
+      "swift": true
+     },
+     {
+      "type": "taoist",
+      "n": 2
+     },
+     {
+      "type": "bandit",
+      "n": 1,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 300,
+    "groups": [
+     {
+      "type": "wraith",
+      "n": 8,
+      "swift": true
+     },
+     {
+      "type": "taoist",
+      "n": 3
+     },
+     {
+      "type": "bandit",
+      "n": 2,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 420,
+    "groups": [
+     {
+      "type": "wraith",
+      "n": 10,
+      "swift": true
+     },
+     {
+      "type": "taoist",
+      "n": 4
+     },
+     {
+      "type": "bandit",
+      "n": 2,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 540,
+    "groups": [
+     {
+      "type": "wraith",
+      "n": 12,
+      "swift": true
+     },
+     {
+      "type": "taoist",
+      "n": 5
+     },
+     {
+      "type": "bandit",
+      "n": 3,
+      "elite": true
+     }
+    ]
+   }
+  ],
+  "battlefield": [
+   {
+    "at": 180,
+    "groups": [
+     {
+      "type": "blooddemon",
+      "n": 6
+     },
+     {
+      "type": "sorcerer",
+      "n": 2
+     },
+     {
+      "type": "blooddemon",
+      "n": 1,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 300,
+    "groups": [
+     {
+      "type": "blooddemon",
+      "n": 8
+     },
+     {
+      "type": "sorcerer",
+      "n": 3
+     },
+     {
+      "type": "blooddemon",
+      "n": 2,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 420,
+    "groups": [
+     {
+      "type": "blooddemon",
+      "n": 10
+     },
+     {
+      "type": "sorcerer",
+      "n": 4
+     },
+     {
+      "type": "blooddemon",
+      "n": 2,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 540,
+    "groups": [
+     {
+      "type": "blooddemon",
+      "n": 12
+     },
+     {
+      "type": "sorcerer",
+      "n": 5
+     },
+     {
+      "type": "blooddemon",
+      "n": 3,
+      "elite": true
+     }
+    ]
+   }
+  ],
+  "ice": [
+   {
+    "at": 180,
+    "groups": [
+     {
+      "type": "frost_wolf",
+      "n": 6,
+      "swift": true
+     },
+     {
+      "type": "ice_sorcerer",
+      "n": 2
+     },
+     {
+      "type": "ice_guard",
+      "n": 1,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 300,
+    "groups": [
+     {
+      "type": "frost_wolf",
+      "n": 8,
+      "swift": true
+     },
+     {
+      "type": "ice_sorcerer",
+      "n": 3
+     },
+     {
+      "type": "ice_guard",
+      "n": 1,
+      "elite": true
+     },
+     {
+      "type": "ice_lancer",
+      "n": 1,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 420,
+    "groups": [
+     {
+      "type": "frost_wolf",
+      "n": 10,
+      "swift": true
+     },
+     {
+      "type": "ice_sorcerer",
+      "n": 4
+     },
+     {
+      "type": "ice_guard",
+      "n": 1,
+      "elite": true
+     },
+     {
+      "type": "ice_lancer",
+      "n": 1,
+      "elite": true
+     }
+    ]
+   },
+   {
+    "at": 540,
+    "groups": [
+     {
+      "type": "frost_wolf",
+      "n": 12,
+      "swift": true
+     },
+     {
+      "type": "ice_sorcerer",
+      "n": 5
+     },
+     {
+      "type": "ice_guard",
+      "n": 2,
+      "elite": true
+     },
+     {
+      "type": "ice_lancer",
+      "n": 1,
+      "elite": true
+     }
+    ]
+   }
+  ]
+ },
+ "raid": {
+  "times": [
+   150,
+   330,
+   480
+  ],
+  "jitter": 20,
+  "endlessEvery": [
+   120,
+   180
+  ],
+  "warn": 2,
+  "cap": 350,
+  "hp": 0.7,
+  "ring": {
+   "duration": [
+    12,
+    14
+   ],
+   "every": 4,
+   "count": 40,
+   "fill": 6
+  },
+  "charge": {
+   "duration": [
+    18,
+    22
+   ],
+   "fill": 24
+  }
+ },
+ "late": {
+  "from": 300,
+  "ramp": 60,
+  "mult": 1.2
+ },
+ "hard": {
+  "ramp": 120,
+  "atk": [
+   1.1,
+   1.35
+  ],
+  "speed": [
+   1.04,
+   1.15
+  ],
+  "rate": [
+   1.1,
+   1.3
+  ]
+ },
+ "swift": 1.35,
+ "elite": {
+  "hp": 4,
+  "damage": 1.25,
+  "scale": 1.35,
+  "tint": 16765562,
+  "xp": 5
+ },
+ "endless": {
+  "hp": 0.35,
+  "hp2": 0.05,
+  "atk": 0.12,
+  "speed": 0.05,
+  "speedMax": 1.5,
+  "rate": 0.15,
+  "cap": 8,
+  "capMax": 420,
+  "bossSpawnRate": 0.6,
+  "bullets": 150,
+  "bossEvery": 300,
+  "boss": {
+   "hp": 1.5,
+   "atk": 0.35,
+   "speed": 0.2,
+   "speedMax": 2,
+   "silver": 0.5,
+   "stones": 2,
+   "neigong": 100
+  }
+ }
+}

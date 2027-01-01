@@ -1,0 +1,196 @@
+{
+ "ban": {
+  "max": 4,
+  "realms": [
+   4,
+   10,
+   16,
+   22
+  ]
+ },
+ "unlock": {
+  "plus": [
+   10,
+   18
+  ],
+  "mergeDown": [
+   16
+  ],
+  "maxUp": [
+   19,
+   24
+  ],
+  "luckUp": [
+   22
+  ]
+ },
+ "points": {
+  "realm": 2,
+  "big": 2,
+  "boss": 6,
+  "mastery": [
+   2,
+   4
+  ]
+ },
+ "neigong": {
+  "killDiv": 5,
+  "perMin": 10
+ },
+ "realm": {
+  "max": 24,
+  "costPer": 100,
+  "names": [
+   "삼류",
+   "이류",
+   "일류",
+   "절정",
+   "초절정",
+   "화경",
+   "현경",
+   "신화경"
+  ],
+  "stages": [
+   "초입",
+   "중기",
+   "원만"
+  ]
+ },
+ "traits": [
+  {
+   "name": "무극",
+   "stats": [
+    {
+     "id": "dmg",
+     "name": "피해",
+     "per": 1.5,
+     "unit": "%",
+     "max": 30
+    },
+    {
+     "id": "hp",
+     "name": "체력",
+     "per": 5,
+     "unit": "",
+     "max": 25
+    },
+    {
+     "id": "crit",
+     "name": "치명",
+     "per": 0.8,
+     "unit": "%",
+     "max": 10
+    },
+    {
+     "id": "armorPen",
+     "name": "방어무시",
+     "per": 0.6,
+     "unit": "%",
+     "max": 10
+    }
+   ]
+  },
+  {
+   "name": "운기",
+   "stats": [
+    {
+     "id": "atkSpeed",
+     "name": "공속",
+     "per": 0.6,
+     "unit": "%",
+     "max": 20
+    },
+    {
+     "id": "area",
+     "name": "범위",
+     "per": 1,
+     "unit": "%",
+     "max": 25
+    }
+   ]
+  },
+  {
+   "name": "경공",
+   "stats": [
+    {
+     "id": "move",
+     "name": "이속",
+     "per": 1,
+     "unit": "%",
+     "max": 25
+    },
+    {
+     "id": "dashCd",
+     "name": "대시쿨감",
+     "per": 1.2,
+     "unit": "%",
+     "max": 20
+    }
+   ]
+  },
+  {
+   "name": "기연",
+   "stats": [
+    {
+     "id": "magnet",
+     "name": "자석범위",
+     "per": 10,
+     "unit": "%",
+     "max": 10
+    },
+    {
+     "id": "silver",
+     "name": "은자드랍",
+     "per": 4,
+     "unit": "%",
+     "max": 10
+    },
+    {
+     "id": "reroll",
+     "name": "리롤",
+     "per": 1,
+     "unit": "회",
+     "max": 8
+    },
+    {
+     "id": "luck",
+     "name": "운",
+     "per": 10,
+     "unit": "%",
+     "max": 15
+    }
+   ]
+  }
+ ],
+ "mastery": {
+  "tiers": [
+   {
+    "name": "입문",
+    "at": 0
+   },
+   {
+    "name": "소성",
+    "at": 300
+   },
+   {
+    "name": "대성",
+    "at": 1200
+   },
+   {
+    "name": "화경",
+    "at": 4000
+   }
+  ],
+  "bossDmgPer": 100,
+  "passivePerMin": 20,
+  "damage": 1.1,
+  "cooldown": 0.9,
+  "mergeMaxDamage": 1.15,
+  "passive": [
+   1,
+   1.1,
+   1.2,
+   1.35
+  ]
+ }
+}

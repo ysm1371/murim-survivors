@@ -1,0 +1,188 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+    paths: ['game/**']
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  TARGET_REF: ${{ inputs.ref || github.sha }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_REF }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Build
+        working-directory: game
+        run: |
+          node tools/check-assets.mjs
+          npm ci
+          npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: game/dist
+      - name: Pack phaser types
+        run: |
+          if [ -d game/node_modules/phaser/types ]; then
+            zip -qr "$RUNNER_TEMP/types-pack.zip" game/node_modules/phaser/package.json game/node_modules/phaser/types
+            echo "types-pack.zip: $(du -h "$RUNNER_TEMP/types-pack.zip" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "phaser types 폴더가 없어 types-pack을 건너뜁니다." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: types-pack
+          path: ${{ runner.temp }}/types-pack.zip
+          if-no-files-found: ignore
+          retention-days: 1
+
+  deploy_pages:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_REF }}
+          fetch-depth: 0
+      - name: Check game tree is current
+        id: fresh
+        run: |
+          git fetch --no-tags origin main
+          mine=$(git rev-parse HEAD:game)
+          latest=$(git rev-parse FETCH_HEAD:game)
+          if [ "$mine" = "$latest" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "더 새로운 game/ 내용이 main에 있어 Pages 배포를 건너뜁니다." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - id: deployment
+        if: steps.fresh.outputs.current == 'true'
+        uses: actions/deploy-pages@v5
+
+  publish_packs:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: code-pack
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_REF }}
+          fetch-depth: 0
+      - name: Check game tree is current
+        id: fresh
+        run: |
+          git fetch --no-tags origin main
+          mine=$(git rev-parse HEAD:game)
+          latest=$(git rev-parse FETCH_HEAD:game)
+          if [ "$mine" = "$latest" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "더 새로운 game/ 내용이 main에 있어 code-pack 갱신을 건너뜁니다." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.fresh.outputs.current == 'true'
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        if: steps.fresh.outputs.current == 'true'
+        continue-on-error: true
+        with:
+          name: types-pack
+          path: ${{ runner.temp }}/types
+      - name: Make code-pack
+        if: steps.fresh.outputs.current == 'true'
+        run: |
+          cat > "$RUNNER_TEMP/index.mjs" <<'JS'
+          import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+          const out = {};
+          for (const dir of ['custom', 'fx']) {
+            out[dir] = {};
+            for (const f of readdirSync(`game/public/assets/${dir}`).filter(f => f.endsWith('.png')).sort()) {
+              const b = readFileSync(`game/public/assets/${dir}/${f}`);
+              out[dir][f.slice(0, -4)] = { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+            }
+          }
+          writeFileSync('game/tools/asset-index.json', JSON.stringify(out));
+          const { version } = JSON.parse(readFileSync('game/package.json', 'utf8'));
+          const now = new Date();
+          writeFileSync('BUILD_INFO.txt', [
+            `version=${version}`,
+            `sha=${process.env.SHA}`,
+            `gameTree=${process.env.TREE}`,
+            `utc=${now.toISOString()}`,
+            `kst=${now.toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' })}`,
+          ].join('\n') + '\n');
+          JS
+          SHA=$(git rev-parse HEAD) TREE=$(git rev-parse HEAD:game) node "$RUNNER_TEMP/index.mjs"
+          mkdir -p "$RUNNER_TEMP/out"
+          {
+            git -c core.quotepath=off ls-files game | grep -Ev '^game/(public/(assets|icons)|vendor|dist|node_modules|\.github)/'
+            echo game/tools/asset-index.json
+            echo BUILD_INFO.txt
+          } | zip -q "$RUNNER_TEMP/out/code-pack.zip" -@
+          echo "code-pack.zip: $(du -h "$RUNNER_TEMP/out/code-pack.zip" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload release assets
+        if: steps.fresh.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: code-pack-latest
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$TARGET_REF" --latest=false --title "code-pack (최신)" --notes "자동 갱신되는 코드팩"
+          fi
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qx 'code-pack.zip' <<< "$assets"; then
+            mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/prev"
+            gh release download "$TAG" --pattern code-pack.zip --dir "$RUNNER_TEMP/old"
+            info=$(unzip -p "$RUNNER_TEMP/old/code-pack.zip" BUILD_INFO.txt || true)
+            old_sha=$(sed -n 's/^sha=//p' <<< "$info")
+            old_tree=$(sed -n 's/^gameTree=//p' <<< "$info")
+            if [ "$old_sha" != "$(git rev-parse HEAD)" ] && [ "$old_tree" != "$(git rev-parse HEAD:game)" ]; then
+              cp "$RUNNER_TEMP/old/code-pack.zip" "$RUNNER_TEMP/prev/code-pack-prev.zip"
+              gh release upload "$TAG" "$RUNNER_TEMP/prev/code-pack-prev.zip" --clobber
+            fi
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP/out/code-pack.zip" --clobber
+          if [ -f "$RUNNER_TEMP/types/types-pack.zip" ]; then
+            gh release upload "$TAG" "$RUNNER_TEMP/types/types-pack.zip" --clobber
+          fi
