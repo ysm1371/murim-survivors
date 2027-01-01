@@ -8,7 +8,7 @@ import { GOLD, INK } from './Menu';
 import { sfx } from '../systems/audio';
 import { toast } from '../systems/toast';
 import { load, type Item, type SlotId } from '../systems/save';
-import { bulkTargets, buyBox, buyElixir, elixirPrice, buyHonwondan, buyStone, enhance, enhanceCost, enhanceRate, equippedItem, isEquipped, itemName, salvage, salvageLow, slotOf, iconOfItem, templateOf, statText, toggleEquip } from '../systems/items';
+import { bulkTargets, buyBox, buyElixir, elixirPrice, ELIXIR_GROWTH, buyHonwondan, buyStone, enhance, enhanceCost, enhanceRate, equippedItem, isEquipped, itemName, salvage, salvageLow, slotOf, iconOfItem, templateOf, statText, toggleEquip } from '../systems/items';
 
 const colorOf = (it: Item) => I.grades[it.grade].color;
 const hex = (c: string) => parseInt(c.slice(1), 16);
@@ -127,7 +127,7 @@ function shop(c: Cave) {
     c.icon(x - 120, y - 30, `item_${e.id}`, 32);
     c.label(x, y - 36, e.name, 15, '#ffe28a');
     c.label(x, y - 14, `내공 +${e.neigong}`, 12, '#bbc');
-    c.label(x, y + 4, `약독 ${n}중첩 (+${Math.round((Math.pow(1.2, n) - 1) * 100)}%)`, 11, '#c99');
+    c.label(x, y + 4, `약독 ${n}중첩 (+${Math.round((Math.pow(ELIXIR_GROWTH, n) - 1) * 100)}%)`, 11, '#c99');
     c.button(x, y + 34, 200, 32, open ? `은자 ${price}` : `환생 ${e.reinc}회 필요`, () => {
       if (buyElixir(e.id)) { sfx('level'); toast(`내공 +${e.neigong} 획득!`); }
       c.redraw();

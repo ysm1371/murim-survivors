@@ -87,7 +87,8 @@ export function buyStone() {
   return true;
 }
 
-export const elixirPrice = (e: (typeof I.elixirs)[number], n: number) => Math.round(e.price * Math.pow(1.2, n));
+export const ELIXIR_GROWTH = 1.12;
+export const elixirPrice = (e: (typeof I.elixirs)[number], n: number) => Math.round(e.price * Math.pow(ELIXIR_GROWTH, n));
 export function buyElixir(id: string) {
   const s = load(), e = I.elixirs.find(x => x.id === id)!, n = s.elixirBought[id] ?? 0, cost = elixirPrice(e, n);
   if (s.reincarnations < e.reinc || s.silver < cost) return false;

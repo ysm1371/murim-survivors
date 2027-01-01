@@ -521,3 +521,4 @@
 - `vfx-blood-sea-reap-03` (v1.5.22): 혈해 기점 X자(pfx_blood_x) 삭제, pixelfx scythe-reap 정면 회전 시트 pfx_blood_reap 고속 3연참(0/0.065/0.13초, 계수 0.32/0.32/0.36)으로 교체, 2·3단계 유지. check-assets·구문 확인 통과, tsc·build·실기기 미확인
 - `vfx-blood-sea-reap-04` (v1.5.23): 혈해멸절도 1단계 3연참(pfx_blood_reap) 과확대·각도·속도 교정 — 표시 폭 118/128/146→48/54/60(범위 배율 상한 1.2), 각도 ±0.58/0 rad 교차, 재생 125/125/145ms(시차 0/0.06/0.12s), 오프셋 18/22/28px. 타격 판정·2~3단계 및 타 파일 무접촉. 오프라인 정적·에셋 검증 통과, tsc·build·실기기 미확인
 - `balance-combat-v1524` (v1.5.24): 기본 무공 15종 damage 상향, 혈해 1타 pfx_blood_reap 삭제 후 vfx_slash 3겹 3연참(bloodWaveSlash)으로 교체, 혼원벽력도 넉백 완화, 합성 13종 범위 너프·타겟 사거리 상한·매화 피니시 축소, 비급 확률 상향+8분 10개 페이싱(paceScroll). check-assets·구문 확인, tsc·build·실기기 미확인
+- `balance-meta-v1525` (v1.5.25): 특성 공속 per 0.6→0.75·범위 1→1.2, 비급 밴 해금 경지 4/8/12/16/20/24(최대 10칸), 비급 습득 시 리롤 +1, 영단 가격 증가율 1.20→1.12. check-assets 통과, build·실기기 미확인
