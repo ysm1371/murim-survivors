@@ -4,17 +4,16 @@ import { settings } from './settings';
 export type Sfx = 'swing' | 'hit' | 'crit' | 'palm' | 'thunder' | 'move' | 'pickup' | 'break' | 'well' | 'level' | 'boss' | 'hurt' | 'ui' | 'swish' | 'clash' | 'magnet' | 'fail' | 'war' | 'revive'
   | 'ult_palm' | 'ult_wave' | 'ult_taiji' | 'taiji_sword' | 'ult_36' | 'ult_36_fin' | 'ice_dragon' | 'blood_slash'
   | 'kunai' | 'poison_pop' | 'wind_kick' | 'wind_land' | 'parry_shot' | 'fire_blast' | 'thunder_big' | 'ice_cast' | 'ice_burst' | 'blizzard'
-  | 'ice_shatter' | 'hw_charge' | 'hw_slam' | 'hw_bolt';
-type Mood = 'calm' | 'battle' | 'boss';
+  | 'ice_shatter' | 'hw_charge' | 'hw_slam' | 'hw_bolt' | 'dragon_storm';
 const GAP: Record<Sfx, number> = { swing: 80, hit: 45, crit: 90, palm: 120, thunder: 140, move: 100, pickup: 50, break: 90, well: 400, level: 500, boss: 1500, hurt: 200, ui: 60, swish: 30, clash: 150, magnet: 400, fail: 200, war: 1500, revive: 1500,
-  ult_palm: 600, ult_wave: 100, ult_taiji: 900, taiji_sword: 28, ult_36: 45, ult_36_fin: 400, ice_dragon: 250, blood_slash: 180,
+  ult_palm: 600, ult_wave: 100, ult_taiji: 900, dragon_storm: 500, taiji_sword: 28, ult_36: 45, ult_36_fin: 400, ice_dragon: 250, blood_slash: 180,
   kunai: 75, poison_pop: 110, wind_kick: 170, wind_land: 200, parry_shot: 90, fire_blast: 200, thunder_big: 100, ice_cast: 250, ice_burst: 120, blizzard: 800,
   ice_shatter: 220, hw_charge: 250, hw_slam: 200, hw_bolt: 30 };
 const MAX_VOICES = 24;
 // 타격음 같은 일반 소리는 COMMON까지만 써서, 궁극기·경고음 자리를 남김. 어떤 경우에도 MAX_VOICES는 넘지 않음
 const COMMON_VOICES = 16;
-const PRIORITY: ReadonlySet<Sfx> = new Set<Sfx>(['hurt', 'boss', 'level', 'war', 'revive', 'ult_palm', 'ult_wave', 'ult_taiji', 'taiji_sword', 'ult_36', 'ult_36_fin', 'blizzard', 'ice_dragon', 'blood_slash', 'fire_blast', 'thunder_big', 'ice_shatter', 'hw_charge', 'hw_slam', 'hw_bolt']);
-let cap = COMMON_VOICES, wet = 0, verbIn: GainNode;
+const PRIORITY: ReadonlySet<Sfx> = new Set<Sfx>(['hurt', 'boss', 'level', 'war', 'revive', 'ult_palm', 'ult_wave', 'ult_taiji', 'taiji_sword', 'ult_36', 'ult_36_fin', 'blizzard', 'ice_dragon', 'blood_slash', 'fire_blast', 'thunder_big', 'ice_shatter', 'hw_charge', 'hw_slam', 'hw_bolt', 'dragon_storm']);
+let cap = COMMON_VOICES, wet = 0, verbIn: GainNode, bgmVerbIn: GainNode;
 let ac: AudioContext | undefined, sfxBus: GainNode, bgmBus: GainNode, noiseBuf: AudioBuffer;
 let voices = 0, combo = 0, comboAt = 0;
 const last: Partial<Record<Sfx, number>> = {};
@@ -45,6 +44,9 @@ function ensure() {
     const verb = c.createConvolver(), verbOut = c.createGain();
     verb.buffer = ir; verbIn = c.createGain(); verbOut.gain.value = 0.5;
     verbIn.connect(verb); verb.connect(verbOut); verbOut.connect(sfxBus);
+    const bgmVerb = c.createConvolver(), bgmVerbOut = c.createGain();
+    bgmVerb.buffer = ir; bgmVerbIn = c.createGain(); bgmVerbOut.gain.value = 0.5;
+    bgmVerbIn.connect(bgmVerb); bgmVerb.connect(bgmVerbOut); bgmVerbOut.connect(bgmBus);
     ac = c; applyVolume();
   } catch { /* 오디오 미지원 */ }
   return ac;
@@ -122,18 +124,19 @@ const SOUNDS: Record<Sfx, (n: number) => void> = {
   },
   // 2·3단 파동 여진 (n = 1, 2)
   ult_wave: n => { wet = 0.4; tone(78 - n * 10, 0.6, 0.45 - n * 0.06, 'sine', 28); noise(0.4, 0.28, 'lowpass', 900 - n * 200, 80); tone(220 + n * 112, 0.7, 0.07, 'sine'); },
-  // 태극혜검 전개: 묵직하고 맑은 내공 공명(180 → 340Hz) + 옅은 배음 하나
+  // 태극혜검 발동: 사찰 대종 공명. 살짝 어긋난 배음쌍이 맥놀이를 만듦
   ult_taiji: () => {
-    wet = 0.3;
-    tone(180, 0.28, 0.45, 'sine', 340, 0, sfxBus, ac!.currentTime, 0.03);
-    tone(180, 0.28, 0.16, 'triangle', 340, 0, sfxBus, ac!.currentTime, 0.03);
-    tone(680, 0.28, 0.04, 'sine', 684, 0.02, sfxBus, ac!.currentTime, 0.05);
+    wet = 0.55;
+    [[65, 3.4, 0.42], [65.7, 3.2, 0.24], [131, 2.8, 0.2], [156.5, 2.4, 0.13], [197, 1.9, 0.08], [263, 1.4, 0.05]]
+      .forEach(([f, d, v]) => tone(f, d, v, 'sine', f * 0.996, 0, sfxBus, ac!.currentTime, 0.012));
+    noise(0.12, 0.3, 'lowpass', 700, 150);
   },
-  // 검 한 자루 명중: 고역 베기 노이즈 + 빠르게 떨어지는 관통 펀치. 타격마다 음정 0.93~1.12
+  // 검 한 자루 명중: 묵직한 내공 타격 "팍". 타격마다 음정 0.93~1.09
   taiji_sword: () => {
-    const p = 0.93 + Math.random() * 0.19;
-    tone(1200 * p, 0.07, 0.24, 'triangle', 260 * p);
-    noise(0.035, 0.42, 'highpass', 4200 * p, 7000 * p);
+    const p = 0.93 + Math.random() * 0.16;
+    tone(150 * p, 0.09, 0.34, 'sine', 52 * p);
+    noise(0.045, 0.26, 'lowpass', 1100 * p, 240);
+    noise(0.022, 0.2, 'bandpass', 2100 * p, 1300 * p, 0, 1.4);
   },
   // 삼십육검 연격: n = 진행도(0~100), 갈수록 높고 짧게
   ult_36: n => { const k = Math.min(100, n) / 100, f = 2400 + 3600 * k; noise(0.07 - 0.03 * k, 0.55, 'bandpass', f, f * 2, 0, 6); tone(f * 0.6, 0.05, 0.05, 'triangle', f * 0.9); },
@@ -146,35 +149,49 @@ const SOUNDS: Record<Sfx, (n: number) => void> = {
     [0.3, 0.37, 0.45, 0.54].forEach((d, i) => noise(0.045, 0.4, 'highpass', 5200 + i * 700, 8500, d));
     tone(2637, 0.35, 0.05, 'sine', 2600, 0.3);
   },
-  // 만년빙룡창 쇄빙: 서리 바람 스윕 + 결정 크랙 4연속
+  // 만년빙룡창 발동: 폭풍 설원 질주(강풍 + 서리 가루 + 휘파람 바람)
+  dragon_storm: () => {
+    wet = 0.4;
+    const at = ac!.currentTime;
+    noise(1.25, 0.5, 'bandpass', 320, 2600, 0, 1.3, sfxBus, at, 0.22);
+    noise(1.0, 0.2, 'highpass', 3200, 7000, 0.08, 0.7, sfxBus, at, 0.3);
+    noise(1.15, 0.38, 'lowpass', 520, 110, 0, 1, sfxBus, at, 0.15);
+    noise(0.9, 0.22, 'bandpass', 850, 1900, 0.12, 14, sfxBus, at, 0.35);
+    tone(74, 0.9, 0.22, 'sine', 40, 0, sfxBus, at, 0.15);
+  },
+  // 빙결파쇄: 육중한 얼음 덩어리 강타(저중음) + 빙정 크랙
   ice_shatter: () => {
-    wet = 0.35;
-    noise(0.34, 0.4, 'bandpass', 2200, 4800, 0, 3);
-    [2800, 3900, 5200, 3400].forEach((f, i) => {
-      const d = 0.02 + i * 0.038;
-      tone(f, 0.075, 0.13, 'triangle', f * 0.97, d);
-      tone(f * 1.51, 0.045, 0.05, 'square', f * 1.48, d);
-      noise(0.018, 0.34, 'highpass', 5000, 8000, d);
-    });
+    wet = 0.3;
+    tone(118, 0.34, 0.6, 'sine', 38);
+    noise(0.22, 0.45, 'lowpass', 900, 110);
+    noise(0.07, 0.4, 'bandpass', 1700, 700, 0, 2.5);
+    tone(237, 0.14, 0.14, 'triangle', 150, 0.012);
+    [0.035, 0.08, 0.135].forEach((d, i) => noise(0.022, 0.22 - i * 0.04, 'highpass', 4200 + i * 900, 6500, d));
   },
   // 혼원벽력도: 기 모으기 → 내려찍기 → 낙뢰 1발
+  // 묵직한 내공 응축: 저음에서 단단하게 끌어올림 (차징 0.25초)
   hw_charge: () => {
     const at = ac!.currentTime;
-    tone(110, 0.27, 0.22, 'sine', 360, 0, sfxBus, at, 0.2);
-    tone(165, 0.27, 0.07, 'triangle', 540, 0, sfxBus, at, 0.2);
-    noise(0.27, 0.12, 'bandpass', 300, 2200, 0, 4, sfxBus, at, 0.2);
+    tone(52, 0.34, 0.5, 'sine', 150, 0, sfxBus, at, 0.22);
+    tone(53.5, 0.34, 0.2, 'sawtooth', 154, 0, sfxBus, at, 0.24);
+    tone(104, 0.34, 0.14, 'triangle', 300, 0, sfxBus, at, 0.24);
+    noise(0.32, 0.18, 'lowpass', 160, 900, 0, 6, sfxBus, at, 0.24);
   },
+  // 폭압 충격 일격: 기압 폭발 + 지면 강타가 동시에
   hw_slam: () => {
     wet = 0.25;
-    tone(140, 0.42, 0.65, 'sine', 42);
-    noise(0.18, 0.42, 'lowpass', 1600, 120);
-    noise(0.09, 0.25, 'bandpass', 900, 260, 0.015, 1.5);
+    tone(92, 0.7, 0.75, 'sine', 26);
+    noise(0.4, 0.55, 'lowpass', 2400, 70);
+    tone(185, 0.16, 0.24, 'square', 44);
+    noise(0.07, 0.36, 'highpass', 1800, 900);
+    noise(0.6, 0.2, 'lowpass', 220, 50, 0.08);
   },
+  // 대형 낙뢰: 하늘 찢는 방전 크랙 + 천둥 럼블. 번개마다 재생하므로 목소리 3개로 제한
   hw_bolt: () => {
-    const p = 0.9 + Math.random() * 0.24;
-    noise(0.04, 0.5, 'highpass', 3600 * p);
-    noise(0.14, 0.38, 'lowpass', 380 * p, 60);
-    tone(78 * p, 0.14, 0.3, 'sine', 36);
+    const p = 0.9 + Math.random() * 0.22;
+    noise(0.09, 0.5, 'highpass', 5200 * p, 1600);
+    noise(0.52, 0.28, 'lowpass', 420 * p, 55, 0.025);
+    tone(1900 * p, 0.07, 0.07, 'sawtooth', 220);
   },
   // 거친 도기 파열 + 혈폭발
   blood_slash: () => { wet = 0.25; tone(155, 0.3, 0.3, 'sawtooth', 48); noise(0.22, 0.45, 'bandpass', 1100, 220, 0, 1.6); tone(70, 0.45, 0.45, 'sine', 30, 0.1); noise(0.3, 0.25, 'lowpass', 600, 90, 0.1); },
@@ -206,59 +223,187 @@ export function sfx(name: Sfx, n = 0) {
   } catch { /* 무시 */ } finally { wet = 0; }
 }
 
-// --- BGM: 동양 5음계. 고요(D E G A B), 전투·보스(D F G A C) ---
-const MAJ = [146.8, 164.8, 196, 220, 246.9, 293.7, 329.6, 392, 440, 493.9], MIN = [146.8, 174.6, 196, 220, 261.6, 293.7, 349.2, 392, 440, 523.3];
-const SONG: Record<Mood, { scale: number[]; step: number; pluck: number[]; lead: number[]; drum: number[] }> = {
-  calm: { scale: MAJ, step: 0.4, pluck: [0, -1, 3, -1, 5, -1, -1, -1, 2, -1, 4, -1, 6, -1, -1, -1], lead: [8, 7, 6, 8, 9, 8, 7, 5], drum: [0] },
-  battle: { scale: MIN, step: 0.17, pluck: [5, -1, 5, 3, 6, 5, 3, -1, 2, 2, 3, 5, 7, 6, 5, 3], lead: [8, 7, 5, 7, 8, 9, 7, 6], drum: [0, 3, 6, 8, 11, 14] },
-  boss: { scale: MIN, step: 0.15, pluck: [0, 0, 5, 0, 1, 0, 6, 5, 0, 0, 7, 0, 9, 8, 7, 5], lead: [9, 8, 9, 6, 9, 8, 7, 5], drum: [0, 2, 3, 6, 8, 10, 11, 12, 14, 15] },
+// --- BGM: 외부 음원 없이 악보 문자열을 합성. 숫자·a~f = 음계 위치(시작), '-' = 늘임, '.' = 쉼 ---
+type Track = 'title' | 'cave' | 'bamboo' | 'canyon' | 'battlefield' | 'ice' | 'namgung' | 'hwasan' | 'boss1' | 'boss2' | 'boss3';
+type Inst = 'daegeum' | 'piri' | 'strings' | 'zheng' | 'geomungo' | 'pipa';
+type Drum = 'daego' | 'kung' | 'deok' | 'kkwaeng' | 'blade';
+interface Part { i: Inst; v: number; oct?: number; p: string }
+interface Song {
+  /** 16분음표 1칸(초). 곡 안에서는 고정 — 보스 체력에 따른 가속 없음 */
+  step: number; scale: number[]; parts: Part[]; drums?: Partial<Record<Drum, string>>;
+  pad?: { every: number; chords: number[][]; v: number; choir?: boolean }; amb?: 'fire' | 'wind';
+}
+const PYEONG = [0, 2, 4, 7, 9], GYEMYEON = [0, 3, 5, 7, 10], SALGI = [0, 1, 3, 6, 7];
+const SONGS: Record<Track, Song> = {
+  // 강호의 서막: 유려한 현·대금 + 절제된 대북
+  title: { step: 0.22, scale: PYEONG, parts: [
+    { i: 'daegeum', v: 0.19, oct: 1, p: '5---7---8-------7-5-7---8---a---9---8---7-------5-7-8-7-5-------' },
+    { i: 'strings', v: 0.09, p: '0---------------3---------------2---------------4-------3-------' },
+    { i: 'zheng', v: 0.13, p: '0.2.3.5.3.2.....3.5.7.8.7.5.....2.4.5.7.5.4.....4.5.7.9.a.......' },
+  ], drums: { daego: 'x...............x.......x.......', deok: '............x.x.............x...' } },
+  // 모닥불과 비급: 거문고·고쟁 아르페지오 + 장작 타는 소리
+  cave: { step: 0.3, scale: PYEONG, amb: 'fire', parts: [
+    { i: 'geomungo', v: 0.17, p: '0---..3.5---....2---..4.7---....3---..5.8---....1---..3.5-------' },
+    { i: 'zheng', v: 0.07, oct: 1, p: '....5.7.8.......3...5.7.......5.....7.8.a...........8.7.5.......' },
+  ] },
+  // 야간 순찰: 저음 장구 + 서늘한 대금·피리
+  bamboo: { step: 0.17, scale: GYEMYEON, parts: [
+    { i: 'daegeum', v: 0.15, oct: 1, p: 'a-------9---8---....7-------5---................6---7---5-------' },
+    { i: 'piri', v: 0.05, p: '................................5-----6-5-------3-----2---0-----' },
+    { i: 'geomungo', v: 0.13, oct: -1, p: '0.....0...1.0...0.....0...3.2...' },
+  ], drums: { kung: 'x.....x.....x...x.....x...x.....', deok: '....x.......x.x.....x.....x...x.' } },
+  // 호걸의 난투: 강한 타악 + 꽹과리
+  canyon: { step: 0.14, scale: GYEMYEON, parts: [
+    { i: 'pipa', v: 0.1, p: '0.00.3.5.5.3.2..0.00.3.5.7.6.5..' },
+    { i: 'piri', v: 0.07, oct: 1, p: '5---3-5-7---5---8-7-5---3-------....5-7-8---7---a-8-7-5-3---5---' },
+  ], drums: { daego: 'x..x..x.x..x..x.', kung: '..x...x...x.x.x.', deok: '....x.......x.xx', kkwaeng: 'x.x...x.x.x...xx' } },
+  // 쉴 틈 없는 혈투: 16비트 쾌속 북 + 날렵한 비파
+  battlefield: { step: 0.11, scale: GYEMYEON, parts: [
+    { i: 'pipa', v: 0.1, p: '5535653.5535875.3323532.6657875.' },
+    { i: 'strings', v: 0.06, p: '5-------6-------7-------6---5---3-------5-------2-------3---4---' },
+  ], drums: { daego: 'x...x...x..xx...', kung: '..x...x...x...x.', deok: 'xx.xxx.xxx.xxx.x' } },
+  // 눈보라 질주: 차가운 고쟁 속주 + 설원 패드
+  ice: { step: 0.12, scale: GYEMYEON, amb: 'wind', parts: [
+    { i: 'zheng', v: 0.075, oct: 1, p: '05783578a8753875058a358ac a875875'.replace(/ /g, '') },
+    { i: 'daegeum', v: 0.08, oct: 1, p: '................................a-----------8---9-----------7---' },
+  ], pad: { every: 32, v: 0.05, chords: [[0, 2, 3], [1, 3, 5]] }, drums: { daego: 'x.......x.....x.', deok: '....x.......x...' } },
+  // 연무장 대련: 경쾌한 비파 + 장구
+  namgung: { step: 0.14, scale: PYEONG, parts: [
+    { i: 'pipa', v: 0.11, p: '5.78.7.58.a8.7..3.57.5.37.87.5..' },
+    { i: 'daegeum', v: 0.08, oct: 1, p: '................................8---7-5-7-------a---8-7-5-------' },
+    { i: 'geomungo', v: 0.12, oct: -1, p: '0...3...4...3...' },
+  ], drums: { kung: 'x..x..x.x..x....', deok: '..x...x...x.x.x.' } },
+  // 결전의 산봉우리: 비장한 고속 현악 + 대북
+  hwasan: { step: 0.12, scale: GYEMYEON, parts: [
+    { i: 'strings', v: 0.085, oct: 1, p: 'a-----8-7---8---9-----7-5---7---8-----7-5---3-5-7---8---a---c---' },
+    { i: 'pipa', v: 0.065, p: '0357035713581358035703572468246 8'.replace(/ /g, '') },
+  ], pad: { every: 32, v: 0.04, chords: [[0, 2, 3], [4, 6, 8]] }, drums: { daego: 'x.....x.x.....x.x.....x.x..x.xx.', deok: '....x.......x...' } },
+  // 살기 팽창: 반음계 단조 + 광폭 리듬
+  boss1: { step: 0.13, scale: SALGI, parts: [
+    { i: 'geomungo', v: 0.16, oct: -1, p: '00.0.1000.0.3.2100.0.1004.3.2.1.' },
+    { i: 'strings', v: 0.075, oct: 1, p: '5---------------6---------------8-------------7-6---5---6-------' },
+    { i: 'piri', v: 0.05, oct: 1, p: '................3-4-3---........................8-9-8-6-5-------' },
+  ], drums: { daego: 'x..x..x.x.x..xxx', kung: '..x...x...x...x.', deok: '....x..x....x.x.' } },
+  // 7/8 변박 긴박감 (1마디 = 14칸, 2+2+3)
+  boss2: { step: 0.115, scale: GYEMYEON, parts: [
+    { i: 'strings', v: 0.085, oct: 1, p: '5.5.6.5.8.7.6.5.5.6.5.a.9.8.' },
+    { i: 'pipa', v: 0.09, p: '0.0.0.3.5.3.2.0.0.0.5.6.5.3.' },
+  ], drums: { daego: 'x...x...x.....', kung: '..x...x...x.x.', deok: '......x.....xx', blade: 'x...x...x.x.x.' } },
+  // 초월적 경지: 서늘한 합창 패드 + 칼날 같은 고음 타악
+  boss3: { step: 0.14, scale: GYEMYEON, parts: [
+    { i: 'zheng', v: 0.065, oct: 2, p: '5.......3.......6.....5.........7.......5.......a...9...8.......' },
+    { i: 'strings', v: 0.065, p: '0-------1-------0-------3---2---' },
+  ], pad: { every: 32, v: 0.075, choir: true, chords: [[0, 3, 5], [1, 3, 6], [0, 2, 5], [2, 4, 7]] }, drums: { daego: 'x...........x.x.', blade: '....x..x....x.xx', kkwaeng: '............................x...' } },
 };
-/** 고쟁·비파: 톱니파를 저역 필터로 빠르게 닫아 현을 뜯는 음색 */
-function pluck(f: number, t: number, vol: number) {
-  const o = ac!.createOscillator(), lp = ac!.createBiquadFilter();
-  o.type = 'sawtooth'; o.frequency.value = f;
-  lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * 8, t); lp.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.3);
-  o.connect(lp); lp.connect(env(track!, t, vol, 0.8, 0.003)); run(o, t, 0.8, false);
-}
-/** 대금: 사인 + 늦게 들어오는 비브라토 + 숨소리 */
-function flute(f: number, t: number, dur: number, vol: number) {
-  const o = ac!.createOscillator(), lfo = ac!.createOscillator(), depth = ac!.createGain();
-  o.frequency.setValueAtTime(f * 0.97, t); o.frequency.linearRampToValueAtTime(f, t + 0.1);
-  lfo.frequency.value = 5.5; depth.gain.setValueAtTime(0, t); depth.gain.linearRampToValueAtTime(f * 0.012, t + dur * 0.6);
-  lfo.connect(depth); depth.connect(o.frequency);
-  o.connect(env(track!, t, vol, dur, 0.12)); run(o, t, dur, false); run(lfo, t, dur, false);
-  tone(f * 2, dur, vol * 0.15, 'triangle', f * 2, 0, track!, t, 0.15);
-  noise(dur * 0.7, vol * 0.25, 'bandpass', f * 3, f * 3, 0, 1.5, track!, t);
-}
-let mood: Mood | undefined, track: GainNode | undefined, step = 0, nextAt = 0;
+const ROOT = 146.83;
+const freq = (scale: number[], deg: number, oct = 0) => ROOT * 2 ** ((scale[deg % scale.length] + 12 * (Math.floor(deg / scale.length) + oct)) / 12);
 
-function setMood(m: Mood) {
-  if (!ac || m === mood) return;
+/** 현을 뜯는 음색: 저역 필터를 빠르게 닫음 */
+function pluck(f: number, t: number, vol: number, dur: number, type: OscillatorType, bright: number) {
+  const o = ac!.createOscillator(), lp = ac!.createBiquadFilter();
+  o.type = type; o.frequency.setValueAtTime(f * 1.012, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
+  lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * bright, t); lp.frequency.exponentialRampToValueAtTime(f * 1.4, t + dur * 0.5);
+  o.connect(lp); lp.connect(env(track!, t, vol, dur, 0.004)); run(o, t, dur, false);
+}
+/** 길게 끄는 음색(대금·피리·현악): 어긋난 두 진동 + 늦게 들어오는 농현 */
+function bow(f: number, t: number, dur: number, vol: number, type: OscillatorType, cutoff: number, detune: number) {
+  const lp = ac!.createBiquadFilter(), g = env(track!, t, vol, dur, Math.min(0.14, dur * 0.35));
+  const lfo = ac!.createOscillator(), depth = ac!.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = cutoff; lp.connect(g);
+  lfo.frequency.value = 5.5; depth.gain.setValueAtTime(0, t); depth.gain.linearRampToValueAtTime(f * 0.01, t + dur * 0.6);
+  lfo.connect(depth); run(lfo, t, dur, false);
+  for (const d of [-detune, detune]) {
+    const o = ac!.createOscillator();
+    o.type = type; o.frequency.value = f; o.detune.value = d;
+    depth.connect(o.frequency); o.connect(lp); run(o, t, dur, false);
+  }
+}
+const PLAY: Record<Inst, (f: number, t: number, dur: number, v: number) => void> = {
+  daegeum: (f, t, dur, v) => { bow(f, t, dur, v * 0.6, 'sine', 6000, 3); noise(dur * 0.7, v * 0.2, 'bandpass', f * 3, f * 3, 0, 1.5, track!, t); },
+  piri: (f, t, dur, v) => bow(f, t, dur, v, 'square', Math.min(9000, f * 4), 2),
+  strings: (f, t, dur, v) => bow(f, t, dur, v, 'sawtooth', Math.min(9000, f * 5), 9),
+  zheng: (f, t, _d, v) => { pluck(f, t, v, 0.9, 'sawtooth', 9); pluck(f * 2, t, v * 0.35, 0.5, 'triangle', 6); },
+  geomungo: (f, t, dur, v) => { pluck(f, t, v, Math.max(0.9, dur), 'sawtooth', 5); noise(0.025, v * 0.35, 'bandpass', 900, 500, 0, 1.5, track!, t); },
+  pipa: (f, t, _d, v) => { pluck(f, t, v, 0.28, 'square', 7); pluck(f, t, v * 0.5, 0.2, 'sawtooth', 12); },
+};
+const HIT: Record<Drum, (t: number) => void> = {
+  daego: t => { tone(96, 0.45, 0.46, 'sine', 40, 0, track!, t); noise(0.08, 0.14, 'lowpass', 500, 180, 0, 1, track!, t); },
+  kung: t => tone(170, 0.17, 0.2, 'sine', 88, 0, track!, t),
+  deok: t => { noise(0.045, 0.14, 'bandpass', 1900, 1500, 0, 1.6, track!, t); tone(430, 0.04, 0.07, 'triangle', 300, 0, track!, t); },
+  kkwaeng: t => { tone(1480, 0.11, 0.035, 'square', 1455, 0, track!, t); tone(2233, 0.08, 0.025, 'square', 2200, 0, track!, t); noise(0.06, 0.06, 'highpass', 5000, 5000, 0, 1, track!, t); },
+  blade: t => { noise(0.035, 0.11, 'highpass', 7600, 9000, 0, 1, track!, t); tone(5274, 0.07, 0.022, 'triangle', 5200, 0, track!, t); },
+};
+/** 패드·합창: 합창은 두 개의 포먼트 대역을 통과 */
+function pad(f: number, t: number, dur: number, vol: number, choir: boolean) {
+  const g = env(track!, t, vol, dur, dur * 0.35);
+  const filters = (choir ? [750, 1150] : [1100]).map(hz => {
+    const x = ac!.createBiquadFilter(); x.type = choir ? 'bandpass' : 'lowpass'; x.frequency.value = hz; x.Q.value = choir ? 3 : 0.7; x.connect(g); return x;
+  });
+  for (const d of [-7, 7]) {
+    const o = ac!.createOscillator();
+    o.type = choir ? 'sawtooth' : 'triangle'; o.frequency.value = f; o.detune.value = d;
+    filters.forEach(x => o.connect(x)); run(o, t, dur, false);
+  }
+}
+/** 악보를 칸별 [음, 길이]로 한 번만 해석 */
+const parsed = new Map<string, ([number, number] | undefined)[]>();
+function notes(p: string) {
+  let out = parsed.get(p);
+  if (!out) {
+    out = Array.from(p, (c, i) => {
+      if (c === '.' || c === '-') return undefined;
+      let len = 1; while (p[i + len] === '-') len++;
+      return [parseInt(c, 36), len] as [number, number];
+    });
+    parsed.set(p, out);
+  }
+  return out;
+}
+let current: Track | undefined, track: GainNode | undefined, step = 0, nextAt = 0;
+const FADE = 1.2;
+
+/** 이전 곡을 줄이면서 새 곡을 키우는 크로스페이드 */
+function setTrack(name: Track) {
+  if (!ac || ac.state !== 'running' || name === current) return;
   const t = ac.currentTime, old = track;
   if (old) {
     old.gain.cancelScheduledValues(t); old.gain.setValueAtTime(old.gain.value, t);
-    old.gain.linearRampToValueAtTime(0, t + 0.4); setTimeout(() => old.disconnect(), 3000);
+    old.gain.linearRampToValueAtTime(0, t + FADE); setTimeout(() => old.disconnect(), 5000);
   }
-  track = ac.createGain(); track.gain.setValueAtTime(0, t); track.gain.linearRampToValueAtTime(1, t + 0.4); track.connect(bgmBus);
-  mood = m; step = 0; nextAt = t + 0.05;
+  track = ac.createGain(); track.gain.setValueAtTime(0, t); track.gain.linearRampToValueAtTime(1, t + FADE); track.connect(bgmBus);
+  const send = ac.createGain(); send.gain.value = 0.28; track.connect(send); send.connect(bgmVerbIn);
+  current = name; step = 0; nextAt = t + 0.05;
 }
 function schedule() {
-  if (!ac || !track || !mood || ac.state !== 'running') return;
-  const s = SONG[mood];
+  if (!ac || !track || !current || ac.state !== 'running' || settings.muted || settings.bgm <= 0) return;
+  const s = SONGS[current];
   if (nextAt < ac.currentTime) nextAt = ac.currentTime + 0.05;
   for (; nextAt < ac.currentTime + 0.3; nextAt += s.step, step++) {
-    const i = step % 16, p = s.pluck[i], N = s.scale;
-    if (p >= 0) {
-      // 마디 첫 음에는 가끔 꾸밈음
-      if (i === 0 && step % 32 === 16) [3, 2, 1].forEach(n => pluck(N[p + n], nextAt - n * 0.045, 0.08));
-      pluck(N[p], nextAt, mood === 'calm' ? 0.2 : 0.16);
+    for (const part of s.parts) {
+      const n = notes(part.p)[step % part.p.length];
+      if (n) PLAY[part.i](freq(s.scale, n[0], part.oct), nextAt, n[1] * s.step * 0.97, part.v);
     }
-    if (i % 8 === 0 && (mood !== 'calm' || step % 32 < 24)) flute(N[s.lead[(step / 8) % 8]], nextAt, s.step * 7.5, mood === 'boss' ? 0.14 : 0.11);
-    if (s.drum.includes(i) && (mood !== 'calm' || step % 32 === 0)) {
-      tone(mood === 'boss' ? 95 : 120, 0.4, i % 8 ? 0.3 : 0.55, 'sine', 42, 0, track, nextAt);
-      noise(0.07, 0.15, 'lowpass', 500, 200, 0, 1, track, nextAt);
+    for (const [k, p] of Object.entries(s.drums ?? {}) as [Drum, string][]) if (p[step % p.length] === 'x') HIT[k](nextAt);
+    const P = s.pad;
+    if (P && step % P.every === 0) for (const d of P.chords[step / P.every % P.chords.length]) pad(freq(s.scale, d, P.choir ? 1 : 0), nextAt, P.every * s.step * 1.1, P.v, !!P.choir);
+    if (s.amb === 'fire') {
+      if (Math.random() < 0.3) noise(0.018, 0.02 + Math.random() * 0.07, 'highpass', 2200 + Math.random() * 3500, 3000, Math.random() * s.step, 1, track, nextAt);
+      if (step % 16 === 0) noise(s.step * 18, 0.05, 'lowpass', 320, 240, 0, 1, track, nextAt, s.step * 5);
     }
+    if (s.amb === 'wind' && step % 32 === 0) noise(s.step * 34, 0.09, 'bandpass', 420, 1300, 0, 2.5, track, nextAt, s.step * 16);
   }
+}
+const BOSS_TRACK: Record<string, Track> = { namgung: 'boss2', hwasan: 'boss3' };
+/** 지금 화면에 맞는 곡. undefined면 현재 곡 유지 */
+function trackFor(sc: any): Track | undefined {
+  if (sc.isActive('battle') || sc.isPaused('battle')) {
+    const b = sc.getScene('battle');
+    if (!b.area) return;
+    // 처치 후 선택 창(choosing)까지는 보스 곡 유지, 무한 생존을 고르면 지역 곡으로 복귀
+    return b.bossBgm && (b.boss || b.choosing) ? BOSS_TRACK[b.bossStage] ?? 'boss1' : b.area as Track;
+  }
+  if (sc.isActive('title')) return 'title';
+  return ['cave', 'panel', 'map', 'result'].some(k => sc.isActive(k)) ? 'cave' : undefined;
 }
 
 export function initAudio(game: { scene: any }) {
@@ -269,8 +414,8 @@ export function initAudio(game: { scene: any }) {
   document.addEventListener('visibilitychange', () => { (document.hidden ? ac?.suspend() : ac?.resume())?.catch(() => {}); });
   setInterval(() => {
     try {
-      const sc = game.scene, b = sc.isActive('battle') || sc.isPaused('battle') ? sc.getScene('battle') : undefined;
-      setMood(b ? (b.boss ? 'boss' : 'battle') : 'calm');
+      const next = trackFor(game.scene);
+      if (next) setTrack(next);
       schedule();
     } catch { /* 무시 */ }
   }, 100);

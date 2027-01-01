@@ -2,6 +2,7 @@
  {
   "id": "bamboo",
   "name": "유령 죽림",
+  "hanja": "幽靈竹林",
   "tile": "tile_bamboo",
   "info": "부적 강시의 숲\n보스: 죽림 시왕",
   "hpMult": 1,
@@ -18,6 +19,7 @@
  {
   "id": "canyon",
   "name": "녹림 협곡",
+  "hanja": "綠林峽谷",
   "tile": "tile_canyon",
   "info": "산채 봉화대를 부숴라\n보스: 녹림 채주",
   "hpMult": 1.8,
@@ -46,7 +48,8 @@
  },
  {
   "id": "battlefield",
-  "name": "정마 혈전터",
+  "name": "백골 혈원",
+  "hanja": "白骨血原",
   "tile": "tile_blood",
   "info": "혈기 구슬이 깃든 전장\n보스: 혈전 마장",
   "hpMult": 2.65,
@@ -71,6 +74,7 @@
  {
   "id": "ice",
   "name": "북해 빙원",
+  "hanja": "北海氷原",
   "tile": "tile_ice",
   "info": "눈보라와 화로의 설원\n보스: 북해빙궁주 백야",
   "talk": "stage4",
@@ -97,7 +101,8 @@
  },
  {
   "id": "namgung",
-  "name": "남궁세가 장원",
+  "name": "창천 검각",
+  "hanja": "蒼天劍閣",
   "tile": "tile_namgung",
   "req": "ice",
   "info": "창천검기가 감도는 명문 대연무장\n보스: 무림맹주 남궁천",
@@ -114,7 +119,8 @@
  },
  {
   "id": "hwasan",
-  "name": "화산 절정",
+  "name": "매화 검봉",
+  "hanja": "梅花劍峰",
   "tile": "tile_hwasan",
   "req": "ice",
   "info": "매화가 만개한 험준한 절정, 검흔 가득한 수련장\n보스: 정파제일검 매화검존 백청",

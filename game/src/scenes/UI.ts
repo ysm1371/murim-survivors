@@ -4,6 +4,7 @@ import MERGES from '../data/merges.json';
 import SKILLS from '../data/skills.json';
 import { cooldownOf } from '../systems/weapons';
 import { createHud } from '../systems/hud';
+import { areaBanner } from '../systems/banner';
 import { createRadar } from '../systems/radar';
 import { createInput } from '../systems/input';
 import { FONT, onResize, safeArea, view } from '../systems/screen';
@@ -40,12 +41,13 @@ export default class UI extends Phaser.Scene {
     };
     fit();
     const hud = createHud(this, this.s);
+    const banner = areaBanner(this, this.s.area);
     const radar = createRadar(this, this.s);
     const air = createAtmosphere(this, this.s.stage, () => ({ w: view.w / settings.uiScale, h: view.h / settings.uiScale }), () => stormPower(this.s));
     const input = createInput(this, this.s, () => !!this.modal);
     this.release = input.release;
     this.refresh = () => { input.poll(); hud.draw(); radar(); if (!this.s.paused && !this.s.over) air.update(Math.min(this.game.loop.delta, 50) / 1000); };
-    const resize = () => { this.release(); fit(); hud.layout(); air.layout(); if (this.modal) { if (this.choices) this.render(); else { this.close(); this.s.setPaused(false); } } };
+    const resize = () => { this.release(); fit(); hud.layout(); banner.layout(); air.layout(); if (this.modal) { if (this.choices) this.render(); else { this.close(); this.s.setPaused(false); } } };
     onResize(this, resize);
   }
 

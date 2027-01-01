@@ -732,7 +732,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
     s.swing(dir);
     bloodSea(s, dir, dmg, range, st.count);
   } else if (id === 'ice_dragon') {
-    s.swing(dir); sfx('ice_cast');
+    s.swing(dir); sfx('dragon_storm');
     // 가운데 빙룡은 빙주 11~14개, 추가 빙룡은 8개(객체 수 절약)
     const main = Math.min(14, 11 + Math.floor((o.level - 1) / 2));
     for (let i = 0; i < st.count; i++) { const off = i - (st.count - 1) / 2; dragon(s, dir + off * 0.35, dmg, range, 68 * st.area, i === Math.floor((st.count - 1) / 2) ? main : 8); }

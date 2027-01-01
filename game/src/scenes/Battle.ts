@@ -93,6 +93,10 @@ export default class Battle extends Phaser.Scene {
   ice?: Ice; stageHook?: StageHook;
   /** 직전 프레임의 돌파 상태와, 지형 안에서 끝났을 때 빠져나갈 자리 */
   vaulting = false; exit?: { x: number; y: number };
+  /** 이 판의 지역(배너·일반 BGM). stage는 수련장 보스 소환 때 바뀌므로 따로 둠 */
+  area = '';
+  /** 보스 BGM: 판의 첫 보스만 전환. 수련장은 소환할 때마다 */
+  bossBgm = false; firstBossBgmPlayed = false; bossStage = '';
   training = false; god = false; cdMult = 1; dpsLog: [number, number][] = [];
   constructor() { super('battle'); }
 
@@ -103,6 +107,12 @@ export default class Battle extends Phaser.Scene {
       return;
     }
     mode.sura = !!data.sura && !data.training;
+    const onBoss = (info: { stage: string }) => {
+      this.bossBgm = this.training || !this.firstBossBgmPlayed;
+      this.firstBossBgmPlayed = true; this.bossStage = info.stage;
+    };
+    this.events.on('boss-cutin', onBoss);
+    this.events.once('shutdown', () => this.events.off('boss-cutin', onBoss));
     W.bossAt = mode.sura ? 420 : BASE_BOSS[0]; W.endless.bossEvery = mode.sura ? 180 : BASE_BOSS[1];
     if (mode.sura) {
       const el = document.body.appendChild(document.createElement('div'));
@@ -119,7 +129,7 @@ export default class Battle extends Phaser.Scene {
       uniq: uniques(), banned: new Set(load().banned), jiangshi: 0, casts: 0, boltFx: 0, frostTick: 0, swords: [], frost: [], buff: 0, beaconTimer: STAGES.find(x => x.id === stage.id)!.beacon?.first ?? 0,
       glide: { x: 0, y: 0, spark: 0 }, completedEvolutions: new Set(), damage: {}, shots: [], bullets: [], marks: [], blades: [], queue: [], lunge: { t: 0, vx: 0, vy: 0 },
       owned: [{ id: 'samjae', level: 1, power: 1, cd: 0 }] });
-    Object.assign(this, { training: !!data.training, god: false, cdMult: 1, dpsLog: [], vaulting: false, exit: undefined, raid: newRaid(), raidWarn: 0, orbAt: 0 });
+    Object.assign(this, { training: !!data.training, area: stage.id, bossBgm: false, firstBossBgmPlayed: false, bossStage: '', god: false, cdMult: 1, dpsLog: [], vaulting: false, exit: undefined, raid: newRaid(), raidWarn: 0, orbAt: 0 });
     Object.assign(this, { plus: realmPlus(load().realm), mergeLv: mergeLevelOf(load().realm), endless: false, bossKilled: false, choosing: false, nextBoss: 0, bonusNeigong: 0, waveWarn: 0 });
     if (!this.training) Object.assign(this.owned[0], { level: 1 + this.plus, power: 1 + 0.2 * this.plus });
     if (this.training) { this.uniq = { weapon: false, armor: false, glove: false, boots: false }; this.banned.clear(); }
