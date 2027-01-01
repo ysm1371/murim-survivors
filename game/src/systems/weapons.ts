@@ -214,7 +214,7 @@ const USE_LEGACY_BLOOD_SEA_TRAIL: boolean = false;
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number, level: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
   // X자 혈참은 근~중거리만
-  const slashR = Math.min(R * 0.42, 145);
+  const slashR = Math.min(R * 0.48, 195);
   const mx = x + c * slashR * 0.52, my = y + v * slashR * 0.52, half = slashR * 0.44;
   // 시전당 회복: 첫 적중 1.5%(내부 쿨 2초) + 같은 시전 5명 이상 적중 시 0.5%
   const hitFoes = new Set<Sprite>();
@@ -254,8 +254,8 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     s.tweens.add({ targets: g, alpha: 0, delay: 480, duration: 320, onComplete: () => g.destroy() });
   };
   // 평행 혈도 검기: [좌우 간격, 길이 비율, 시차]. Lv3부터 2선, Lv6부터 3선
-  const lines = level >= 6 ? [[0, 1, 0], [-18, 0.82, 0.02], [18, 0.79, 0.02]]
-    : level >= 3 ? [[0, 1, 0], [18, 0.85, 0.02]] : [[0, 1, 0]];
+  const lines = level >= 6 ? [[0, 1, 0], [-23, 0.82, 0.02], [23, 0.79, 0.02]]
+    : level >= 3 ? [[0, 1, 0], [23, 0.85, 0.02]] : [[0, 1, 0]];
   const reach = (R - 16) * (1 + 0.04 * (Math.min(level, 10) - 1));
   // 한 시전에서 적 1명은 검기선에 최대 한 번. X자에 이미 맞은 적은 제외해 폭딜 방지
   const lined = new Set<Sprite>();
@@ -263,18 +263,18 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (USE_LEGACY_BLOOD_SEA_TRAIL) { if (!n) legacyTrail(); return; }
     // 시작이 굵고 끝으로 날카롭게 좁아지는 검붉은 검강
     const len = reach * ratio, mid = 16 + len / 2, ox = x - v * off, oy = fy + c * off;
-    cleaveLine(s, ox + c * mid, oy + v * mid, a, len, [[4, 0x1a0006, 0.95], [2.8, 0xc00c24, 1], [1.5, 0xffc0b0, 1]], { peak: 0.08, hold: 420, ms: 280, depth: DEPTH_GROUND_FX + 0.2 });
-    const sparks = n ? 5 : 16;
+    cleaveLine(s, ox + c * mid, oy + v * mid, a, len, [[9.5, 0x1a0006, 0.95], [5.8, 0xc80e26, 1], [2.4, 0xffc8b8, 1]], { peak: 0.08, hold: 420, ms: 280, depth: DEPTH_GROUND_FX + 0.2 });
+    const sparks = n ? 7 : 20;
     for (let i = 0; i < sparks; i++) {
       const d = 16 + len * i / sparks, side = i % 2 ? 1 : -1;
-      const m = Phaser.Math.Between(5, 12), tilt = a + side * 0.6;
-      const p = take(s, 'px', () => s.add.rectangle(ox + c * d, oy + v * d, 8, 1, i % 3 ? 0xd81828 : 0xff8070).setRotation(tilt).setDepth(DEPTH_GROUND_FX + 0.3));
+      const m = Phaser.Math.Between(7, 15), tilt = a + side * 0.6;
+      const p = take(s, 'px', () => s.add.rectangle(ox + c * d, oy + v * d, 10, 1.5, i % 3 ? 0xd81828 : 0xff8070).setRotation(tilt).setDepth(DEPTH_GROUND_FX + 0.3));
       if (p) s.tweens.add({ targets: p, x: p.x + Math.cos(tilt) * m, y: p.y + Math.sin(tilt) * m, alpha: 0, scaleX: 0.3, duration: 240, onComplete: () => p.destroy() });
     }
     for (const f of foes(s)) {
       if (slashed.has(f) || lined.has(f)) continue;
       const dx = f.x - ox, dy = footY(f) - oy, along = dx * c + dy * v;
-      if (along < 16 || along > 16 + len + 12 || Math.abs(dy * c - dx * v) > 12) continue;
+      if (along < 16 || along > 16 + len + 12 || Math.abs(dy * c - dx * v) > 20) continue;
       lined.add(f); leech(f);
       // 출혈(사망 시 혈폭발)은 중앙 주선에서만 부여
       if (!n) bleed(s, f, dmg, 3, 'blood_sea');
@@ -284,15 +284,15 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
   for (let i = 0; i < blasts; i++) {
     const d = R * (i + 0.8) / blasts, qx = x + c * d, qy = fy + v * d;
     const t = 0.24 + i * 0.045, from = Math.max(0.20, t - 0.09), k = i === blasts - 1 ? 1.25 : 1;
-    s.later(from, () => bloodOrb(s, qx, qy, k, (t - from) * 1000));
+    s.later(from, () => bloodOrb(s, qx, qy, k * 1.3, (t - from) * 1000));
     s.later(t, () => {
       sfx('blood_slash');
-      burst(s, 'ground-slam', qx, qy, { flat: true, scale: 0.35 * k, tint: 0xd81828, from: 3, speed: 2.2, ms: 480 });
-      burst(s, 'dark-explosion', qx, qy, { scale: 0.42 * k, tint: 0xc81428, from: 6, speed: 2.4, ms: 560, depth: depthAt(qy) + 0.01 });
+      burst(s, 'ground-slam', qx, qy, { flat: true, scale: 0.455 * k, tint: 0xd81828, from: 3, speed: 2.2, ms: 480 });
+      burst(s, 'dark-explosion', qx, qy, { scale: 0.55 * k, tint: 0xc81428, from: 6, speed: 2.4, ms: 560, depth: depthAt(qy) + 0.01 });
       scatter(s, qx, qy - 8, [0xd81828, 0x7a0c1c], 8, 36 * k, 380);
-      if (k > 1) ripple(s, qx, qy, 48 * k * s.stats.area, 0xd81828, 320, 3);
+      if (k > 1) ripple(s, qx, qy, 62 * k * s.stats.area, 0xd81828, 320, 3);
       s.cameras.main.shake(60, 0.003 * k);
-      for (const f of areaFoot(s, qx, qy, 48)) if (!hurt.has(f)) { hurt.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.70, 'blood_sea'); }
+      for (const f of areaFoot(s, qx, qy, 62)) if (!hurt.has(f)) { hurt.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.70, 'blood_sea'); }
     });
   }
 }
@@ -686,7 +686,7 @@ function cast(s: Battle, o: Owned): boolean {
         hit(s, f, dmg, k.id);
       }
     } else if (k.id === 'thunder_talisman') {
-      const list = targets(s).filter(f => dist(h.x, h.y, f.x, f.y) <= range);
+      const list = targets(s).filter(f => dist(h.x, h.y, f.x, f.y) <= range * s.stats.area);
       // 수동: 조준 방향 ±45° 안의 가장 가까운 적, 없으면 다른 적
       const aimed = manual && i === 0 ? list.filter(f => Math.abs(wrap(Math.atan2(f.y - h.y, f.x - h.x) - dir)) < Math.PI / 4)
         .sort((a, b) => dist(h.x, h.y, a.x, a.y) - dist(h.x, h.y, b.x, b.y))[0] : undefined;
@@ -721,12 +721,15 @@ function trail(s: Battle, o: Phaser.GameObjects.Sprite, dt: number) {
 export const knock = (f: Sprite, x: number, y: number, time = 0.2, speed = 200) => { if (!f.getData('boss') && !f.getData('prop') && !f.getData('dummy')) f.setData({ kb: time, kx: x, ky: y, kv: speed }); };
 
 /** 하늘에서 발밑으로 꽂히는 수직 낙뢰 + 착탄 감전 고리. (x, y)는 발밑 좌표 */
-export function bolt(s: Battle, x: number, y: number, sx: number, sy: number, sound: 'thunder' | 'thunder_big' = 'thunder') {
+export function bolt(s: Battle, x: number, y: number, sx: number, sy: number, sound: 'thunder' | 'thunder_big' | 'hw_bolt' = 'thunder',
+  opt: { boltTint?: number; ringTint?: number; sparkColor?: number; scale?: number } = {}) {
+  const k = opt.scale ?? 1;
   sfx(sound);
-  const o = fx(s, 'lightning-strike', x, y).setOrigin(0.5, FALL_ORIGIN_Y).setRotation(0).setAlpha(0.92).setScale(sx * s.stats.area, sy * s.stats.area);
-  burst(s, 'fire-ring', x, y, { flat: true, scale: 0.28 * s.stats.area, tint: 0x9fe4ff, add: true });
+  const o = fx(s, 'lightning-strike', x, y).setOrigin(0.5, FALL_ORIGIN_Y).setRotation(0).setAlpha(0.92).setScale(sx * k * s.stats.area, sy * k * s.stats.area);
+  if (opt.boltTint !== undefined) o.setTint(opt.boltTint);
+  burst(s, 'fire-ring', x, y, { flat: true, scale: 0.28 * k * s.stats.area, tint: opt.ringTint ?? 0x9fe4ff, add: true });
   for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3 + Math.random() * 0.6, p = s.add.rectangle(x, y, 5, 1.5, 0xd8f4ff).setRotation(a).setDepth(DEPTH_GROUND_FX);
+    const a = i * Math.PI / 3 + Math.random() * 0.6, p = s.add.rectangle(x, y, 5, 1.5, opt.sparkColor ?? 0xd8f4ff).setRotation(a).setDepth(DEPTH_GROUND_FX);
     s.tweens.add({ targets: p, x: x + Math.cos(a) * 18, y: y + Math.sin(a) * 18 * GROUND_SQUASH, alpha: 0, duration: 260, onComplete: () => p.destroy() });
   }
   return o;
@@ -755,7 +758,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
   if (!target && !manual) return false;
   const dir = manual ? s.controls.aim.angle() : Math.atan2(bodyY(target!) - h.y, target!.x - h.x);
   if (id === 'venom_rain') {
-    needleRain(s, st.count, range, R, dmg, venomRate(o.level));
+    needleRain(s, st.count, range * s.stats.area, R, dmg, venomRate(o.level));
   } else if (id === 'blood_sea') {
     s.swing(dir);
     bloodSea(s, dir, dmg, range, st.count, o.level);
@@ -803,7 +806,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
   } else if (id === 'merge_36_swords') {
     sword36(s, dmg, st.area * s.stats.area, ([36, 39, 42, 44, 46, 48, 51, 54, 58, 62][o.level - 1] ?? 62) + s.mastery[id].hits * 6 + (o.extra ?? 0) * 2);
   } else if (id === 'flame_aura') {
-    const list = Phaser.Utils.Array.Shuffle(targets(s).filter(f => s.cameras.main.worldView.contains(f.x, f.y))).slice(0, st.count);
+    const list = Phaser.Utils.Array.Shuffle(targets(s).filter(f => dist(h.x, h.y, f.x, bodyY(f)) <= range * s.stats.area + 12)).slice(0, st.count);
     sfx('fire_blast');
     for (const t of list.length ? list : [target ?? h]) {
       const x = t.x, fy = t === h ? h.y + HERO_FOOT : footY(t as Sprite);
@@ -822,7 +825,7 @@ function castMerge(s: Battle, m: Merge, o: Owned): boolean {
 }
 
 /** 곤륜만검진 이기어검: 절반은 공전 호위, 절반까지는 곡선 비행으로 연쇄 관통 */
-const ROAM = { range: 340, gap: 75, reach: 22, speed: 430, turn: 7.5, back: 620, limit: 1.8, tint: 0xb8f4ff };
+const ROAM = { range: 225, gap: 75, reach: 22, speed: 430, turn: 7.5, back: 620, limit: 1.8, tint: 0xb8f4ff };
 interface Flight { x: number; y: number; a: number; t: number; fx: number; home: boolean; armed: boolean; way: Sprite[] }
 // 검 스프라이트·보유 객체가 키라서, 검 재배치·수련장 제거·씬 재시작 때 상태가 함께 버려짐
 const flights = new WeakMap<Sprite, Flight>(), sorties = new WeakMap<Owned, { next: number; from: number }>();

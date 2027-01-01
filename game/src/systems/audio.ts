@@ -4,15 +4,17 @@ import { settings } from './settings';
 export type Sfx = 'swing' | 'hit' | 'crit' | 'palm' | 'thunder' | 'move' | 'pickup' | 'break' | 'well' | 'level' | 'boss' | 'hurt' | 'ui' | 'swish' | 'clash' | 'magnet' | 'fail' | 'war' | 'revive'
   | 'ult_palm' | 'ult_wave' | 'ult_taiji' | 'taiji_sword' | 'ult_36' | 'ult_36_fin' | 'ice_dragon' | 'blood_slash'
   | 'kunai' | 'poison_pop' | 'wind_kick' | 'wind_land' | 'parry_shot' | 'fire_blast' | 'thunder_big' | 'ice_cast' | 'ice_burst' | 'blizzard'
-  | 'ice_shatter' | 'hw_charge' | 'hw_slam' | 'hw_bolt' | 'dragon_storm';
+  | 'ice_shatter' | 'hw_charge' | 'hw_slam' | 'hw_bolt' | 'dragon_storm'
+  | 'emperor_slash' | 'emperor_hit';
 const GAP: Record<Sfx, number> = { swing: 80, hit: 45, crit: 90, palm: 120, thunder: 140, move: 100, pickup: 50, break: 90, well: 400, level: 500, boss: 1500, hurt: 200, ui: 60, swish: 30, clash: 150, magnet: 400, fail: 200, war: 1500, revive: 1500,
   ult_palm: 600, ult_wave: 100, ult_taiji: 900, dragon_storm: 500, taiji_sword: 25, ult_36: 45, ult_36_fin: 400, ice_dragon: 250, blood_slash: 180,
   kunai: 75, poison_pop: 110, wind_kick: 170, wind_land: 200, parry_shot: 90, fire_blast: 200, thunder_big: 100, ice_cast: 250, ice_burst: 120, blizzard: 800,
-  ice_shatter: 220, hw_charge: 250, hw_slam: 200, hw_bolt: 30 };
+  ice_shatter: 220, hw_charge: 250, hw_slam: 200, hw_bolt: 30,
+  emperor_slash: 35, emperor_hit: 28 };
 const MAX_VOICES = 24;
 // 타격음 같은 일반 소리는 COMMON까지만 써서, 궁극기·경고음 자리를 남김. 어떤 경우에도 MAX_VOICES는 넘지 않음
 const COMMON_VOICES = 16;
-const PRIORITY: ReadonlySet<Sfx> = new Set<Sfx>(['hurt', 'boss', 'level', 'war', 'revive', 'ult_palm', 'ult_wave', 'ult_taiji', 'taiji_sword', 'ult_36', 'ult_36_fin', 'blizzard', 'ice_dragon', 'blood_slash', 'fire_blast', 'thunder_big', 'ice_shatter', 'hw_charge', 'hw_slam', 'hw_bolt', 'dragon_storm']);
+const PRIORITY: ReadonlySet<Sfx> = new Set<Sfx>(['hurt', 'boss', 'level', 'war', 'revive', 'ult_palm', 'ult_wave', 'ult_taiji', 'taiji_sword', 'ult_36', 'ult_36_fin', 'blizzard', 'ice_dragon', 'blood_slash', 'fire_blast', 'thunder_big', 'ice_shatter', 'hw_charge', 'hw_slam', 'hw_bolt', 'dragon_storm', 'emperor_slash', 'emperor_hit']);
 let cap = COMMON_VOICES, wet = 0, verbIn: GainNode;
 /** BGM 체인 끝단 볼륨. softLp·punchLp는 특정 효과음만 거치는 로우패스, dest는 지금 재생 중인 효과음의 출구 */
 let bgmMaster: GainNode, softLp: BiquadFilterNode, punchLp: BiquadFilterNode, dest: AudioNode | undefined;
@@ -206,6 +208,10 @@ const SOUNDS: Record<Sfx, (n: number) => void> = {
     noise(0.52, 0.28, 'lowpass', 420 * p, 55, 0.025);
     tone(1900 * p, 0.07, 0.07, 'sawtooth', 220);
   },
+  // 제왕검형 일섬: 면도날 바람 베기 + 예리한 금속 잔향
+  emperor_slash: () => { wet = 0.3; noise(0.11, 0.55, 'bandpass', 4200, 9500, 0, 5); noise(0.05, 0.2, 'highpass', 7000, 9000); tone(3520, 0.22, 0.05, 'triangle', 3450, 0.025); tone(5274, 0.15, 0.025, 'sine', 5200, 0.025); },
+  // 제왕검형 다단히트: 저중음 펀치 + 고역 파열 크랙, 타격마다 피치 변주
+  emperor_hit: () => { const p = 0.92 + Math.random() * 0.16; tone(175 * p, 0.11, 0.5, 'triangle', 55 * p); noise(0.028, 0.4, 'highpass', 3800 * p, 6000 * p); noise(0.07, 0.3, 'lowpass', 900, 150); },
   // 거친 도기 파열 + 혈폭발
   blood_slash: () => { wet = 0.25; tone(155, 0.3, 0.3, 'sawtooth', 48); noise(0.22, 0.45, 'bandpass', 1100, 220, 0, 1.6); tone(70, 0.45, 0.45, 'sine', 30, 0.1); noise(0.3, 0.25, 'lowpass', 600, 90, 0.1); },
   // 암기 투척 / 독안개

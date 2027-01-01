@@ -1,1 +1,1 @@
-{"name":"murim-survivors","private":true,"type":"module","scripts":{"fx":"node tools/export-fx.mjs","dev":"vite --host","build":"tsc --noEmit && vite build"},"dependencies":{"phaser":"4.3.0"},"devDependencies":{"typescript":"5.9.2","vite":"7.1.5"},"version":"1.5.14"}
+{"name":"murim-survivors","private":true,"type":"module","scripts":{"fx":"node tools/export-fx.mjs","dev":"vite --host","build":"tsc --noEmit && vite build"},"dependencies":{"phaser":"4.3.0"},"devDependencies":{"typescript":"5.9.2","vite":"7.1.5"},"version":"1.5.15"}

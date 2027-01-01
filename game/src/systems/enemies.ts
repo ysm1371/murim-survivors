@@ -152,7 +152,7 @@ export function updateEnemies(s: Battle, dt: number) {
       else if ((d.cool -= dt) <= 0 && view.contains(f.x, f.y) && (f.x - h.x) ** 2 + (f.y - h.y) ** 2 < c.range ** 2) { d.aim = c.aim; d.ang = a; }
     }
     if (d.boss && d.casting) speed = 0;
-    if (d.chill > 0) { d.chill -= dt; speed *= d.boss ? 0.85 : 0.7; }
+    if (d.chill > 0) { d.chill -= dt; speed *= d.boss ? 0.85 : d.elite ? 0.84 : 0.7; }
     if (d.freeze > 0) { d.freeze -= dt; if (!d.boss) speed = 0; }
     if (d.slow > 0) { d.slow -= dt; speed *= S; }
     // 지형지물: 보스는 무시(도약·돌진 패턴 유지). 잡몹은 막히면 돌아감(돌진 중에는 예고 방향 유지)
