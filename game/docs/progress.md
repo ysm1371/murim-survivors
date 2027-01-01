@@ -514,3 +514,4 @@
 - `perf-safe-logic-01` (v1.5.16): 렌더 파일 무접촉. 장애물 이웃 캐시, 최근접 탐색 3곳 선형화, 스포너 슬롯 누적·mix 캐시, 팔괘 shutdown 리스너·비급 트윈 누수 해제, 화면 밖 반짝임 생략. check-assets 통과, tsc(phaser 미설치)·build·실기기 미확인
 - `vfx-combat-polish-10` (v1.5.17): 혼원벽력도 기파·착지 먼지·메테오 착탄·흙폭파 낙뢰(pfx_hw_* 4시트), 제왕 일섬 3중 검광·절단선 강화, 혈해 3선 순차 찢김·톱니 혈기, 팔괘 3파 연쇄 폭격(횟수 +40%, 종류별 총 계수 유지). check-assets 통과, tsc(phaser 미설치)·build·실기기 미확인
 - `vfx-blood-sea-feral-01` (v1.5.18): 혈해멸절도 직선 3선·톱니 혈기 폐기, pfx_blood_reap/sweep/spin 3시트로 기점 쌍참 + 전방 지그재그 4/6/8연참(Lv1/3/6) 개편, 혈폭발 유지. check-assets·tsc 통과, build·실기기 미확인
+- `vfx-blood-sea-slash-02` (v1.5.19): 혈해 pfx_blood_reap/sweep/spin 3시트 삭제, 기점 X자 혈참 + 직선 1/2/3줄(Lv1/3/6) + 초박형 사선 연참 7/10/14회로 개편, 혈폭발 유지. check-assets 통과, tsc·build·실기기 미확인

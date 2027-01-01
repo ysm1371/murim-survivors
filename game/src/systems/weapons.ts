@@ -197,7 +197,11 @@ function bloodOrb(s: Battle, x: number, y: number, k: number, ms: number) {
     s.tweens.add({ targets: o.setScale(0.35), scale: 1.25, duration: ms, ease: 'Quad.easeIn', onComplete: () => o.destroy() });
   }
 }
-/** 혈해멸절도: 기점 쌍참 → 전방 지그재그 연참 → 직선 연쇄 혈구 폭발(70%) */
+/** 혈해멸절도 근접 혈참 한 획: 예리한 대각선 일섬 */
+function cleave(s: Battle, x: number, y: number, rot: number, len: number) {
+  cleaveLine(s, x, y, rot, len, [[13, 0x1a0006, 0.95], [8, 0xc80e26, 1], [2.6, 0xffc8b8, 1]], { peak: 0.6, hold: 80, ms: 180, depth: 6.5 });
+}
+/** 혈해멸절도: 기점 X자 혈참 → 직선 혈선 + 난폭 사선 연참 → 직선 연쇄 혈구 폭발(70%) */
 function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: number, level: number) {
   const x = s.hero.x, y = s.hero.y, c = Math.cos(a), v = Math.sin(a), R = range;
   // X자 혈참은 근~중거리만
@@ -218,9 +222,9 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     if (baseHealed && !bonusHealed && hitFoes.size >= 5) { bonusHealed = true; s.sustain(s.stats.hp * 0.005); }
   };
   const slashed = new Set<Sprite>();
-  [0, 0.07].forEach((at, n) => s.later(at, () => {
+  [0, 0.08].forEach((at, n) => s.later(at, () => {
     sfx('blood_slash');
-    pfx(s, 'blood_reap', mx, my, { w: slashR * 1.15, ms: 260, rot: a + (n ? -0.35 : 0.35), flip: n === 1, depth: 6.5 });
+    cleave(s, mx, my, a + (n ? -0.7 : 0.7), slashR * 1.5);
     s.cameras.main.shake(80, 0.004);
     for (const f of foes(s)) {
       const d = dist(x, y, f.x, bodyY(f));
@@ -230,26 +234,41 @@ function bloodSea(s: Battle, a: number, dmg: number, range: number, blasts: numb
     }
   }));
   const fy = y + HERO_FOOT, hurt = new Set<Sprite>();
-  // 레벨 연동 지그재그 연참: 전방으로 좌우를 번갈아 찢으며 전진, 마지막 타는 혈륜
+  // 정면 평행 혈선: [좌우 간격, 길이 비율, 시차]
   const reach = (R - 16) * (1 + 0.04 * (Math.min(level, 10) - 1));
-  const slashes = level >= 6 ? 8 : level >= 3 ? 6 : 4;
-  // 한 시전에서 적 1명은 연참에 최대 한 번. 기점 쌍참에 이미 맞은 적은 제외해 폭딜 방지
+  const lines = level >= 6 ? [[0, 1, 0], [-23, 0.82, 0.02], [23, 0.79, 0.02]] : level >= 3 ? [[0, 1, 0], [23, 0.85, 0.02]] : [[0, 1, 0]];
+  // 직선과 사선이 공유: 한 시전에서 적 1명은 한 번만. 기점 쌍참에 맞은 적은 제외
   const lined = new Set<Sprite>();
-  for (let i = 0; i < slashes; i++) s.later(0.14 + i * 0.038, () => {
-    const last = i === slashes - 1, side = i % 2 ? 1 : -1;
-    const d = 38 + (reach - 38) * (i / Math.max(1, slashes - 1)), lat = side * (last ? 0 : 18 + (i % 3) * 4);
+  const inLine = (f: Sprite, lat: number, len: number) => {
+    const dx = f.x - x, dy = footY(f) - fy, u = dx * c + dy * v, side = dy * c - dx * v;
+    return u >= 4 && u <= 28 + len && Math.abs(side - lat) <= 12 * s.stats.area + 12;
+  };
+  const rend = (f: Sprite, center: boolean) => {
+    if (slashed.has(f) || lined.has(f)) return;
+    lined.add(f); leech(f);
+    if (center) bleed(s, f, dmg, 3, 'blood_sea');
+    hit(s, f, dmg * 0.5, 'blood_sea');
+  };
+  for (const [lat, k, delay] of lines) s.later(0.18 + delay, () => {
+    const len = reach * k, d = 16 + len / 2;
+    cleaveLine(s, x + c * d - v * lat, fy + v * d + c * lat, a, len, [[9.0, 0x1a0006, 0.95], [5.4, 0xc80e26, 1], [2.2, 0xffc8b8, 1]], { peak: 0.08, hold: 380, ms: 260, depth: DEPTH_GROUND_FX + 0.2 });
+    for (const f of foes(s)) if (inLine(f, lat, len)) rend(f, lat === 0);
+  });
+  // 혈선을 따라 파바바밧 긁고 지나가는 초박형 사선 베기
+  const slashes = level >= 6 ? 14 : level >= 3 ? 10 : 7, jitter = lines.length === 1 ? 12 : 26;
+  for (let i = 0; i < slashes; i++) s.later(0.2 + i * 0.024, () => {
+    const d = 42 + (reach - 42) * (i / (slashes - 1)), lat = Phaser.Math.Between(-jitter, jitter);
     const sx = x + c * d - v * lat, sy = fy + v * d + c * lat;
-    if (last) pfx(s, 'blood_spin', sx, sy, { w: 158, ms: 300, rot: a, flip: !!(level % 2), depth: depthAt(sy) + 0.03 });
-    else if (i % 2) pfx(s, 'blood_sweep', sx, sy, { w: 142, ms: 270, rot: a - side * 0.22, flip: side > 0, depth: DEPTH_GROUND_FX + 0.35 });
-    else pfx(s, 'blood_reap', sx, sy, { w: 132, ms: 280, rot: a + side * 0.42, flip: side < 0, depth: depthAt(sy) + 0.02 });
-    if (i % 2 === 0) sfx('blood_slash');
-    // 참격 지점에서 사방으로 튀는 핏방울 4~5개
-    for (let j = 0, n = 4 + i % 2; j < n; j++) {
-      px(s, sx, sy - 10, j % 2 ? 0xe82438 : 0x6b0816, Phaser.Math.Between(-28, 28), Phaser.Math.Between(-26, 10), 300, 2 + j % 2);
+    const rot = a + (i % 2 ? 1 : -1) * Phaser.Math.DegToRad(Phaser.Math.Between(32, 74));
+    cleaveLine(s, sx, sy, rot, Phaser.Math.Between(48, 86), [[3.2, 0x2a0208, 0.92], [1.8, 0xe0182c, 1], [0.9, 0xffe4dc, 1]], { peak: 0.5, hold: 45, ms: 130, depth: 6.75 });
+    if (i % 3 === 1) for (let j = 0, n = 2 + (i % 2); j < n; j++) {
+      px(s, sx, sy, j % 2 ? 0xe82438 : 0x6b0816, Phaser.Math.Between(-22, 22), Phaser.Math.Between(-20, 8), 240, 3);
     }
-    for (const f of areaFoot(s, sx, sy, last ? 56 : 42)) {
-      if (slashed.has(f) || lined.has(f)) continue;
-      lined.add(f); leech(f); bleed(s, f, dmg, 3, 'blood_sea'); hit(s, f, dmg * 0.5, 'blood_sea');
+    if (i % 4 === 0) sfx('swish');
+    // 좁은 판정: 혈선 폭 안의 적만
+    for (const f of areaFoot(s, sx, sy, 10)) {
+      const on = lines.filter(([l, k]) => inLine(f, l, reach * k));
+      if (on.length) rend(f, on.some(([l]) => l === 0));
     }
   });
   for (let i = 0; i < blasts; i++) {
